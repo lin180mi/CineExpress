@@ -7,10 +7,18 @@
   gap: 6px;
   border: none;
   border-radius: var(--radius-sm);
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: var(--transition);
+  transition: transform 0.14s var(--ease-spring, ease), background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   white-space: nowrap;
+}
+.btn:not(:disabled):active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:not(:disabled):active {
+    transform: none;
+  }
 }
 .btn--md {
   padding: 8px 16px;

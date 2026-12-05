@@ -24,6 +24,7 @@ type detailCacheEntry struct {
 
 type Service struct {
 	settings *settings.Service
+	configMu sync.Mutex
 
 	mu    sync.Mutex
 	cache map[string]detailCacheEntry
@@ -221,7 +222,7 @@ func (s *Service) customCandidateMatches(ctx context.Context, state *evaluationS
 			return false, customMatchScore{}, nil
 		}
 		switch condition.Field {
-		case "genres":
+		case "genres", "genre_ids":
 			score.genreConditions++
 			score.genreValueIndex = valueIndex
 		case "origin_country":
@@ -309,7 +310,7 @@ func (s *Service) valuesForField(ctx context.Context, state *evaluationState, fi
 		state.evaluated[field] = append([]string(nil), values...)
 		return values
 	}
-	if raw, exists := state.raw[field]; exists {
+	if raw, exists := rawFieldValue(state.raw, field); exists {
 		values := extractFieldValues(raw, field)
 		state.evaluated[field] = append([]string(nil), values...)
 		return values
@@ -328,9 +329,19 @@ func (s *Service) valuesForField(ctx context.Context, state *evaluationState, fi
 		state.raw = raw
 		state.detailLoaded = true
 	}
-	values := extractFieldValues(state.raw[field], field)
+	raw, _ := rawFieldValue(state.raw, field)
+	values := extractFieldValues(raw, field)
 	state.evaluated[field] = append([]string(nil), values...)
 	return values
+}
+
+func rawFieldValue(raw map[string]any, field string) (any, bool) {
+	if value, exists := raw[field]; exists || field != "genre_ids" {
+		return value, exists
+	}
+	// TMDB 的搜索结果使用 genre_ids，详情则把类型 ID 放在 genres 对象中。
+	value, exists := raw["genres"]
+	return value, exists
 }
 
 func extractFieldValues(raw any, field string) []string {
@@ -354,8 +365,11 @@ func extractFieldValues(raw any, field string) []string {
 			}
 		case map[string]any:
 			keys := []string{"name", "iso_3166_1", "iso_639_1", "code"}
-			if field == "genres" {
+			switch field {
+			case "genres":
 				keys = []string{"name"}
+			case "genre_ids":
+				keys = []string{"id"}
 			}
 			for _, key := range keys {
 				if child, ok := item[key]; ok {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -9,30 +10,44 @@ import (
 	"litepan/internal/domain"
 )
 
+type classificationConfigDTO struct {
+	classifyorganize.Config
+	Revision string `json:"revision"`
+}
+
+func writeClassificationConfig(w http.ResponseWriter, cfg classifyorganize.Config) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeOK(w, classificationConfigDTO{Config: cfg, Revision: cfg.Revision()})
+}
+
 func (h *Handler) getClassificationConfig(w http.ResponseWriter, _ *http.Request) {
 	if h.classifyOrganize == nil {
-		writeOK(w, classifyorganize.DefaultConfig())
+		writeClassificationConfig(w, classifyorganize.DefaultConfig())
 		return
 	}
-	writeOK(w, h.classifyOrganize.Config())
+	writeClassificationConfig(w, h.classifyOrganize.Config())
 }
 
 func (h *Handler) updateClassificationConfig(w http.ResponseWriter, r *http.Request) {
-	var in classifyorganize.Config
+	var in classificationConfigDTO
 	if err := decodeJSON(r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
 	if h.classifyOrganize == nil {
-		writeOK(w, classifyorganize.DefaultConfig())
+		writeClassificationConfig(w, classifyorganize.DefaultConfig())
 		return
 	}
-	out, err := h.classifyOrganize.Update(r.Context(), in)
+	out, err := h.classifyOrganize.UpdateIfCurrent(r.Context(), in.Config, in.Revision)
+	if errors.Is(err, classifyorganize.ErrConfigChanged) {
+		writeJSON(w, http.StatusConflict, Resp{Message: err.Error(), ErrorType: "STALE_CLASSIFICATION_CONFIG"})
+		return
+	}
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	writeOK(w, out)
+	writeClassificationConfig(w, out)
 }
 
 type classificationTMDBDetailDTO struct {

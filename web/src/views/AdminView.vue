@@ -41,11 +41,11 @@ const BROWSER_LOCATION_RESET_ONCE_KEY = "litepan:index:reset-once";
 const LEGACY_TASK_TOOL_TABS = new Set(["scrape", "aggregate"]);
 
 const nav = [
-  { key: "dashboard", label: "仪表盘", icon: "tachometer-alt" },
+  { key: "dashboard", label: "工作台", icon: "tachometer-alt" },
   { key: "accounts", label: "存储管理", icon: "hdd" },
   { key: "settings", label: "系统设置", icon: "cogs" },
   { key: "tasks", label: "任务管理", icon: "tasks" },
-  { key: "tools", label: "辅助工具", icon: "toolbox" },
+  { key: "tools", label: "影视与工具", icon: "toolbox" },
   { key: "cross-transfer", label: "跨盘传输", icon: "right-left" },
   { key: "share", label: "文件共享", icon: "share-alt" },
 ];
@@ -64,7 +64,7 @@ const PAGE_TABS: Record<string, { defaultTab: string; tabs: Record<string, strin
   },
   tools: {
     defaultTab: "scrape",
-    tabs: { scrape: "STRM 刮削", enhanced: "增强工具", backup: "备份管理" },
+    tabs: { scrape: "STRM 刮削", subtitles: "字幕管理", enhanced: "增强工具", backup: "备份管理" },
   },
   share: { defaultTab: "webdav", tabs: { webdav: "WebDAV", fuse: "本地挂载" } },
   "cross-transfer": { defaultTab: "plain", tabs: { plain: "跨盘普传", rapid: "跨盘秒传" } },
@@ -92,22 +92,46 @@ const passwordChangeMessage = computed(() => {
   return "当前管理员密码为非安全状态。请先到系统设置 → 账号安全修改密码。";
 });
 
-// 面包屑：后台（可点回首页）/ 页面（有 tab 时可点回默认 tab）/ 当前 tab
+// 面包屑：影视库（可点回主页）/ 模块 / 子页面
 const crumbs = computed(() => {
-  const pageDef = nav.find((n) => n.key === page.value);
-  const pageLabel = pageDef?.label ?? page.value;
-  const tabCfg = PAGE_TABS[page.value];
+  const p = page.value;
+  const tab = String(route.query.tab ?? "").trim();
+  const homeCrumb = { label: "影视主页", to: { page: "dashboard", tab: "overview" } };
+
+  if (p === "dashboard") {
+    if (tab === "logs") return [homeCrumb, { label: "其他功能" }, { label: "系统日志" }];
+    return [{ label: "影视主页" }];
+  }
+  if (p === "accounts") return [homeCrumb, { label: "网盘账号" }];
+  if (p === "tasks") {
+    if (tab === "cache") return [homeCrumb, { label: "其他功能" }, { label: "缓存任务" }];
+    const taskLabels: Record<string, string> = {
+      organize: "目录整理",
+      automation: "自动联动",
+      strm: "STRM 任务",
+    };
+    return [
+      homeCrumb,
+      { label: "整理与入库", to: { page: "tasks", tab: "organize" } },
+      { label: taskLabels[tab] || "目录整理" },
+    ];
+  }
+  if (p === "tools") {
+    if (!tab || tab === "scrape") return [homeCrumb, { label: "海报墙" }];
+    if (tab === "subtitles") return [homeCrumb, { label: "字幕管理" }];
+    const otherTools: Record<string, string> = { enhanced: "增强工具", backup: "备份管理" };
+    return [homeCrumb, { label: "其他功能" }, { label: otherTools[tab] || "工具" }];
+  }
+  const pageDef = nav.find((n) => n.key === p);
+  const pageLabel = pageDef?.label ?? p;
+  const tabCfg = PAGE_TABS[p];
   const items: { label: string; to?: { page: string; tab?: string } }[] = [
-    { label: "后台", to: { page: "dashboard" } },
+    homeCrumb,
+    { label: "其他功能" },
   ];
-  if (tabCfg) {
-    const tabLabel = tabCfg.tabs[String(route.query.tab ?? "")];
-    if (tabLabel) {
-      items.push({ label: pageLabel, to: { page: page.value, tab: tabCfg.defaultTab } });
-      items.push({ label: tabLabel });
-    } else {
-      items.push({ label: pageLabel });
-    }
+  if (tabCfg && tabCfg.tabs[tab]) {
+    items.push({ label: pageLabel, to: { page: p, tab: tabCfg.defaultTab } });
+    items.push({ label: tabCfg.tabs[tab] });
   } else {
     items.push({ label: pageLabel });
   }

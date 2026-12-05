@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { containsQuery } from "@/utils/format";
 import { computed, onMounted, ref } from "vue";
-import { getApiErrorMessage } from "@/api/client";
+import { ApiError, getApiErrorMessage } from "@/api/client";
 import {
   classificationApi,
   type ClassificationConfig,
@@ -27,6 +27,7 @@ const templateMeta: Array<{ kind: ClassificationTemplateKind; name: string; desc
 
 const emptyConfig = (): ClassificationConfig => ({
   version: 1,
+  revision: "",
   enabled: false,
   selected_template: "media",
   templates: [],
@@ -36,6 +37,7 @@ const config = ref<ClassificationConfig>(emptyConfig());
 const draft = ref<ClassificationConfig>(emptyConfig());
 const open = ref(false);
 const helpOpen = ref(false);
+const loading = ref(false);
 const saving = ref(false);
 const detailTMDBID = ref("");
 const detailMediaType = ref<"movie" | "tv">("movie");
@@ -83,16 +85,22 @@ const editingLocked = computed(() => {
 });
 
 async function load() {
+  loading.value = true;
   try {
     config.value = await classificationApi.getConfig();
+    return true;
   } catch (error) {
     toast.error(getApiErrorMessage(error, "加载分类整理配置失败"));
+    return false;
+  } finally {
+    loading.value = false;
   }
 }
 
 onMounted(load);
 
-function openSettings() {
+async function openSettings() {
+  if (!(await load())) return;
   draft.value = cloneConfig(config.value);
   helpOpen.value = false;
   detailResult.value = null;
@@ -281,6 +289,7 @@ async function persist(next: ClassificationConfig, successMessage: string) {
     return true;
   } catch (error) {
     toast.error(getApiErrorMessage(error, "保存分类整理配置失败"));
+    if (error instanceof ApiError && error.status === 409) await load();
     return false;
   } finally {
     saving.value = false;
@@ -316,7 +325,7 @@ async function saveSettings() {
           type="button"
           :class="{ on: config.enabled }"
           :aria-label="config.enabled ? '停用分类整理' : '启用分类整理'"
-          :disabled="saving"
+          :disabled="loading || saving || !config.revision"
           title="启用 / 停用"
           @click="toggleEnabled"
         >
@@ -325,7 +334,7 @@ async function saveSettings() {
       </template>
       移动整理时按所选模板放入分类目录；无法识别影视类型时放入目标根目录，本地重命名模式不受影响。
       <template #actions>
-        <AppButton size="sm" variant="secondary" :disabled="saving" @click="openSettings">分类设置</AppButton>
+        <AppButton size="sm" variant="secondary" :disabled="loading || saving" @click="openSettings">分类设置</AppButton>
       </template>
     </ToolCard>
 
@@ -508,7 +517,7 @@ async function saveSettings() {
           </div>
         </div>
         <div class="cls-help-fields">
-          <span>常用字段：</span><code>type</code><code>origin_country</code><code>genres</code>
+          <span>常用字段：</span><code>type</code><code>origin_country</code><code>genres</code><code>genre_ids</code>
           <span class="cls-help-fields__tip">不确定真实返回值？用下面的查询工具看实际字段。</span>
         </div>
       </section>

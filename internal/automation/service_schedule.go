@@ -35,6 +35,7 @@ func (s *Service) Start(ctx context.Context) {
 			return
 		}
 		s.releaseStartupQueue()
+		go s.watch115Life(ctx)
 		s.schedulerLoop(ctx)
 	}()
 }

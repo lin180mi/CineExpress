@@ -2,7 +2,9 @@ package classifyorganize
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -11,6 +13,8 @@ import (
 	"litepan/internal/domain"
 	"litepan/internal/settings"
 )
+
+var ErrConfigChanged = errors.New("分类配置已更新，请刷新页面后重新打开分类设置")
 
 const (
 	ConfigVersion  = 2
@@ -40,6 +44,11 @@ type Config struct {
 	Enabled          bool       `json:"enabled"`
 	SelectedTemplate string     `json:"selected_template"`
 	Templates        []Template `json:"templates"`
+}
+
+func (c Config) Revision() string {
+	data, _ := json.Marshal(c)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
 func DefaultConfig() Config {
@@ -176,8 +185,21 @@ func rootRuleAllowsMediaType(rule Rule, mediaType string) bool {
 }
 
 func (s *Service) Update(ctx context.Context, in Config) (Config, error) {
+	return s.save(ctx, in, nil)
+}
+
+func (s *Service) UpdateIfCurrent(ctx context.Context, in Config, revision string) (Config, error) {
+	return s.save(ctx, in, &revision)
+}
+
+func (s *Service) save(ctx context.Context, in Config, revision *string) (Config, error) {
 	if s == nil || s.settings == nil {
 		return Config{}, domain.Errorf(domain.CodeInternal, "分类整理配置服务未就绪")
+	}
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	if revision != nil && *revision != s.Config().Revision() {
+		return Config{}, ErrConfigChanged
 	}
 	cfg, err := normalizeConfig(in)
 	if err != nil {

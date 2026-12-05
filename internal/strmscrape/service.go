@@ -369,6 +369,29 @@ func (s *Service) Rescrape(ctx context.Context, req RescrapeRequest) (*Item, boo
 	if err != nil {
 		return nil, false, err
 	}
+	if code, primary, scoped := catalogWork(g); scoped {
+		if primary == "" {
+			return nil, false, domain.Errorf(domain.CodeValidation, "编号目录内没有唯一正片")
+		}
+		current := buildItem(req.StrmTaskID, root, g)
+		err := s.startAsyncOperation(req.StrmTaskID, 1, "正在重新刮削："+code, "已重新刮削："+code, "编号刮削失败", func(runCtx context.Context) error {
+			if err := writeCatalog(runCtx, code, primary, true); err != nil {
+				return err
+			}
+			s.upsertIndexItem(runCtx, req.StrmTaskID, root, g)
+			updated := buildItem(req.StrmTaskID, root, g)
+			s.setProgress(func(p *Progress) {
+				p.Done = 1
+				p.ItemRevision++
+				p.UpdatedItem = &updated
+			})
+			return nil
+		})
+		if err != nil {
+			return nil, false, err
+		}
+		return &current, true, nil
+	}
 	mediaType := resolveWorkMediaType(g)
 	meta, ok := readWorkNFOMeta(g, mediaType)
 	if _, manual := readManualComplete(g); manual && (!ok || strings.TrimSpace(meta.TMDBID) == "") {
@@ -462,6 +485,7 @@ func (s *Service) run(ctx context.Context, req RunRequest) error {
 	}
 	failures := make([]ScrapeFailure, 0)
 	defer func() {
+		s.setProgress(func(p *Progress) { p.Failures = failures })
 		s.notifyScrapeFailures(task, failures)
 	}()
 	cfg := s.GetSettings()
@@ -470,9 +494,6 @@ func (s *Service) run(ctx context.Context, req RunRequest) error {
 		mode = normalizeWriteMode(req.WriteMode)
 	}
 	client := s.newTMDBClient()
-	if client == nil {
-		return domain.Errorf(domain.CodeValidation, "未配置 TMDB API Key，请先在设置中填写")
-	}
 	if abs, aerr := filepath.Abs(root); aerr == nil {
 		root = abs
 	}
@@ -518,6 +539,42 @@ func (s *Service) run(ctx context.Context, req RunRequest) error {
 			return err
 		}
 		displayName := workDisplayName(g)
+		if code, primary, scoped := catalogWork(g); scoped {
+			if primary == "" || (mode != WriteModeOverwrite && fileExists(primary+"-poster.jpg") && nfoLooksStandard(primary+".nfo")) {
+				s.setProgress(func(p *Progress) {
+					p.Done = i + 1
+					p.Skipped++
+					p.CurrentItemID = ""
+				})
+				continue
+			}
+			s.setProgress(func(p *Progress) {
+				p.CurrentItemID = pathToItemID(g.relKey)
+				p.Message = "正在按编号刮削：" + code
+			})
+			if err := writeCatalog(ctx, code, primary, mode == WriteModeOverwrite); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				failures = append(failures, s.logScrapeFailure(task, g, code, ScrapeFailureStageWrite, err.Error()))
+				s.setProgress(func(p *Progress) {
+					p.Done = i + 1
+					p.Failed++
+					p.CurrentItemID = ""
+				})
+			} else {
+				s.upsertIndexItem(ctx, req.StrmTaskID, root, g)
+				updated := buildItem(req.StrmTaskID, root, g)
+				s.setProgress(func(p *Progress) {
+					p.Done = i + 1
+					p.CurrentItemID = ""
+					p.ItemRevision++
+					p.UpdatedItem = &updated
+				})
+			}
+			time.Sleep(interval)
+			continue
+		}
 		if !cfg.EpisodeInfo {
 			clearEpisodePendingIfDisabled(g)
 		}
@@ -536,6 +593,9 @@ func (s *Service) run(ctx context.Context, req RunRequest) error {
 			p.CurrentItemID = item.ID
 			p.Message = "正在刮削：" + displayName
 		})
+		if client == nil {
+			return domain.Errorf(domain.CodeValidation, "未配置 TMDB API Key，请先在设置中填写")
+		}
 		info, matchErr := s.matchWork(ctx, client, g)
 		if err := ctx.Err(); err != nil {
 			return err

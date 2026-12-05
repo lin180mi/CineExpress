@@ -2,11 +2,10 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding: 15px 20px;
+  gap: 10px;
+  padding: 11px 18px;
   border-bottom: 1px solid var(--border-soft);
-  background: var(--surface-muted);
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: transparent;
 }
 
 .file-toolbar__left,
@@ -109,26 +108,26 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: none;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: transparent;
-  color: color-mix(in srgb, var(--text-muted) 72%, white);
+  background: var(--surface);
+  color: var(--text-muted);
   cursor: pointer;
-  transition: var(--transition);
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
   flex: 0 0 auto;
-  margin-left: -12px;
-  margin-right: -8px;
+  margin: 0;
 }
 
 .file-toolbar__favorites-toggle:hover,
 .file-toolbar__favorites-toggle.active {
-  color: var(--text-muted);
-  background: color-mix(in srgb, var(--surface-sunken) 72%, transparent);
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 36%, var(--border));
+  background: var(--accent-soft);
 }
 
 .file-toolbar__favorites-toggle-icon {
   color: currentColor;
-  opacity: 0.86;
+  opacity: 0.9;
   transform-origin: center;
   transform: rotate(-90deg);
   transition: transform 0.2s ease;
@@ -140,21 +139,22 @@
 
 .file-toolbar__btn,
 .file-toolbar__menu-trigger {
-  height: 40px;
-  padding: 0 14px;
-  gap: 8px;
-  font-size: 14px;
+  height: 34px;
+  padding: 0 13px;
+  gap: 7px;
+  font-size: 13.5px;
+  border-radius: var(--radius-sm);
 }
 
 .file-toolbar__btn--refresh.btn--secondary:not(:disabled):hover {
   border-color: var(--border);
-  color: var(--text-regular);
+  color: var(--text);
   background: var(--surface-sunken);
 }
 
 .file-toolbar__menu-trigger {
-  min-width: 96px;
-  padding-right: 12px;
+  min-width: 88px;
+  padding-right: 11px;
 }
 
 .file-toolbar__menu-main {
@@ -219,13 +219,14 @@
 }
 
 .file-toolbar .performance-label {
-  color: #94a3b8;
+  color: var(--text-muted);
   font-size: 12px;
 }
 
 .file-toolbar .performance-value {
   color: var(--text);
-  font-weight: 500;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .file-toolbar .performance-divider {
@@ -236,68 +237,66 @@
 }
 
 .file-toolbar .performance-toggle {
-  width: 40px;
-  height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: var(--transition);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  flex-shrink: 0;
-}
-
-.file-toolbar .performance-toggle:hover {
-  color: #475569;
-  border-color: #cbd5e1;
-  background: #f8fafc;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
-}
-
-.file-toolbar .performance-panel.expanded .performance-toggle {
-  color: var(--brand-strong);
-  border-color: #bfdbfe;
-  background: #eff6ff;
-}
-
-.file-toolbar .view-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.file-toolbar .view-mode-btn {
   width: 34px;
   height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  flex-shrink: 0;
+}
+
+.file-toolbar .performance-toggle:hover {
+  color: var(--text);
+  border-color: var(--text-muted);
+  background: var(--surface-sunken);
+}
+
+.file-toolbar .performance-panel.expanded .performance-toggle {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--border));
+  background: var(--accent-soft);
+}
+
+.file-toolbar .view-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 3px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  flex-shrink: 0;
+}
+
+.file-toolbar .view-mode-btn {
+  width: 30px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: var(--transition);
+  transition: color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
 .file-toolbar .view-mode-btn:hover {
   color: var(--text);
-  background: #f8fafc;
 }
 
 .file-toolbar .view-mode-btn.active {
-  background: #eef4ff;
-  color: var(--brand-strong);
+  background: var(--surface);
+  color: var(--brand);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .file-toolbar .view-icon {
@@ -414,17 +413,17 @@
   }
 
   .file-toolbar .performance-toggle {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
   }
 
   .file-toolbar .view-mode-switch {
-    height: 38px;
+    height: 34px;
   }
 
   .file-toolbar .view-mode-btn {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 26px;
   }
 }
 
@@ -476,26 +475,25 @@
 }
 .transfer-status-chip {
   position: relative;
-  height: 40px;
+  height: 34px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 14px 0 12px;
+  gap: 7px;
+  padding: 0 12px 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  color: var(--text-muted);
+  color: var(--text-regular);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
   white-space: nowrap;
-  box-shadow: var(--shadow-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .transfer-status-chip:hover {
-  color: var(--text-regular);
-  border-color: var(--border);
+  color: var(--text);
+  border-color: var(--text-muted);
   background: var(--surface-sunken);
-  box-shadow: var(--shadow-card);
 }
 
 .transfer-status-chip.active {
@@ -576,9 +574,9 @@
 
 @media (max-width: 768px) {
   .transfer-status-chip {
-    height: 38px;
+    height: 34px;
     max-width: 100%;
-    padding: 0 12px 0 11px;
+    padding: 0 11px 0 9px;
   }
 
   .transfer-status-text {

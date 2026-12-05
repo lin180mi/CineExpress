@@ -19,6 +19,7 @@ const (
 	AutomationTriggerAdvanced        = "advanced"
 	AutomationTriggerWebhook         = "webhook"
 	AutomationTriggerOfflineDownload = "offline_download"
+	AutomationTriggerOrganizeDone    = "organize_completed"
 
 	AutomationActionOrganize              = "organize"
 	AutomationActionStrm                  = "strm"

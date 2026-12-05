@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, nextTick, onDeactivated, reactive, ref, watch, watchEffect } from "vue";
 import { useRoute } from "vue-router";
 import AppButton from "@/components/base/AppButton.vue";
-import SectionTabBar from "@/components/admin/SectionTabBar.vue";
 import AdminSettingsDrawer from "@/components/admin/AdminSettingsDrawer.vue";
 import type StrmScrapePanelComponent from "@/components/admin/StrmScrapePanel.vue";
 import { useSectionTabRoute } from "@/composables/useSectionTabRoute";
@@ -14,15 +13,11 @@ const StrmScrapeSettings = defineAsyncComponent(() => import("@/components/admin
 const CloudToolsPanel = defineAsyncComponent(() => import("@/components/admin/CloudToolsPanel.vue"));
 const BackupRestorePanel = defineAsyncComponent(() => import("@/components/admin/BackupRestorePanel.vue"));
 
+const SubtitleLibrary = defineAsyncComponent(() => import("./SubtitleLibrary.vue"));
 const SCRAPE_TAB = "scrape";
 const PROXY_TAB = "proxy";
 const ENHANCED_TAB = "enhanced";
 const BACKUP_TAB = "backup";
-const tabs = [
-  { key: SCRAPE_TAB, label: "STRM 刮削" },
-  { key: ENHANCED_TAB, label: "增强工具" },
-  { key: BACKUP_TAB, label: "备份管理" },
-];
 
 const settingsDrawerOpen = ref(false);
 const enhancedSearchOpen = ref(false);
@@ -46,9 +41,9 @@ const { confirmDiscardChanges } = useSettingsPageDirty(settingsPageDirty, revert
 
 const route = useRoute();
 const initialTab = String(route.query.tab ?? "") === PROXY_TAB ? ENHANCED_TAB : SCRAPE_TAB;
-const { activeTab, setActiveTab } = useSectionTabRoute(
+const { activeTab } = useSectionTabRoute(
   initialTab,
-  [SCRAPE_TAB, ENHANCED_TAB, BACKUP_TAB],
+  [SCRAPE_TAB, "subtitles", ENHANCED_TAB, BACKUP_TAB],
   {
     beforeTabChange: async () => {
       if (!settingsDrawerOpen.value) return true;
@@ -108,27 +103,45 @@ async function handleDrawerSave() {
 </script>
 
 <template>
-  <div class="settings">
-    <SectionTabBar :model-value="activeTab" :tabs="tabs" @update:model-value="setActiveTab">
-      <template #actions>
-        <template v-if="isScrapeTab">
-          <AppButton
-            v-if="scrapePanelRef?.running"
-            type="button"
-            variant="secondary"
-            @click="scrapePanelRef?.stopScrape()"
-          >
-            停止刮削
-          </AppButton>
-          <AppButton v-else type="button" variant="primary" @click="scrapePanelRef?.startScrape()">
-            开始刮削
-          </AppButton>
-        </template>
-        <AppButton v-else-if="isEnhancedTab" type="button" variant="secondary" @click="enhancedSearchOpen = true">
+  <div class="settings aux-page">
+    <header v-if="isScrapeTab" class="section-head">
+      <div>
+        <h1>海报墙</h1>
+        <p>本地 STRM 刮削索引与 TMDB 封面纠偏</p>
+      </div>
+      <div class="section-head__actions">
+        <AppButton
+          v-if="scrapePanelRef?.running"
+          type="button"
+          variant="secondary"
+          @click="scrapePanelRef?.stopScrape()"
+        >
+          停止刮削
+        </AppButton>
+        <AppButton v-else type="button" variant="primary" @click="scrapePanelRef?.startScrape()">
+          开始刮削
+        </AppButton>
+      </div>
+    </header>
+
+    <header v-else-if="isEnhancedTab" class="section-head">
+      <div>
+        <h1>增强工具</h1>
+        <p>云盘辅助、AI 分类与媒体维护工具</p>
+      </div>
+      <div class="section-head__actions">
+        <AppButton type="button" variant="secondary" @click="enhancedSearchOpen = true">
           搜索工具
         </AppButton>
-      </template>
-    </SectionTabBar>
+      </div>
+    </header>
+
+    <header v-else-if="isBackupTab" class="section-head">
+      <div>
+        <h1>备份管理</h1>
+        <p>导出与恢复配置和数据库快照</p>
+      </div>
+    </header>
 
     <StrmScrapePanel
       v-if="tabsVisited[SCRAPE_TAB]"
@@ -136,6 +149,7 @@ async function handleDrawerSave() {
       ref="scrapePanelRef"
       @open-settings="openScrapeSettings"
     />
+    <SubtitleLibrary v-if="activeTab === 'subtitles'" />
     <CloudToolsPanel
       v-if="tabsVisited[ENHANCED_TAB]"
       v-show="isEnhancedTab"
@@ -158,3 +172,34 @@ async function handleDrawerSave() {
     </AdminSettingsDrawer>
   </div>
 </template>
+
+<style scoped>
+.section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.section-head h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+
+.section-head p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.section-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+</style>

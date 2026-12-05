@@ -1006,17 +1006,6 @@ homeFooterStatus.onOpenTaskPanel(openTaskPanel);
       @update:model-value="store.selectAccount"
     />
 
-    <div v-if="!compactHomeEnabled" class="browser__nav">
-      <AccountSelector
-        v-if="accountSwitchMode === 'dropdown'"
-        :accounts="accounts"
-        :model-value="currentAccountId"
-        @update:model-value="store.selectAccount"
-      />
-      <div v-if="accountSwitchMode === 'dropdown'" class="browser__divider" />
-      <BreadcrumbNav :items="breadcrumb" @navigate="store.goTo" />
-    </div>
-
     <div v-if="!browserBootstrapping && !accounts.length && !loading" class="browser__empty">
       还没有可用账号，请到
       <RouterLink to="/admin" class="browser__link">管理后台</RouterLink>
@@ -1027,6 +1016,17 @@ homeFooterStatus.onOpenTaskPanel(openTaskPanel);
       <div v-if="refreshing" class="browser__refresh-overlay">
         <BusySpinner variant="notch" :size="26" color="var(--brand)" />
         <span class="browser__refresh-text">正在强制刷新…</span>
+      </div>
+      <div v-if="!compactHomeEnabled" class="browser__nav">
+        <AccountSelector
+          v-if="accountSwitchMode === 'dropdown'"
+          :accounts="accounts"
+          :model-value="currentAccountId"
+          @update:model-value="store.selectAccount"
+        />
+        <div v-if="accountSwitchMode === 'dropdown'" class="browser__divider" />
+        <BreadcrumbNav :items="breadcrumb" @navigate="store.goTo" />
+        <span v-if="!browserFileLoading" class="browser__count">{{ files.length }} 项</span>
       </div>
       <FileToolbar
         :is-admin="isAdmin"
@@ -1298,28 +1298,43 @@ homeFooterStatus.onOpenTaskPanel(openTaskPanel);
 .browser {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px 0;
+  gap: 14px;
+  padding: 12px 0 20px;
 }
 .browser__nav {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
-  padding: 14px 18px;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-soft);
+  padding: 12px 18px;
+  background: transparent;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-bottom: 1px solid var(--border-soft);
 }
 .browser__divider {
   width: 1px;
-  height: 20px;
+  height: 18px;
   background: var(--border);
+  flex-shrink: 0;
+}
+.browser__count {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .browser__frame {
   position: relative;
-  background: var(--surface);
-  border-radius: var(--radius-md);
+  background: var(--glass-surface-strong, var(--surface));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border, var(--border));
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
   overflow: hidden;
   /* clip 与 hidden 裁剪效果一致，但不创建滚动容器，
@@ -1440,8 +1455,8 @@ homeFooterStatus.onOpenTaskPanel(openTaskPanel);
   text-align: center;
   color: var(--text-muted);
   background: var(--surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
 }
 .browser__link {
   color: var(--brand);

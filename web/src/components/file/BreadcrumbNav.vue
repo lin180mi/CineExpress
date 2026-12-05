@@ -125,9 +125,9 @@ onUnmounted(() => {
 .breadcrumb {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 13.5px;
   flex: 1;
   min-width: 0;
   flex-wrap: nowrap;
@@ -141,38 +141,44 @@ onUnmounted(() => {
   max-width: min(180px, 16vw);
   flex-shrink: 1;
   cursor: pointer;
-  transition: color 0.2s;
-  font-weight: 400;
+  transition: color 0.16s ease;
+  font-weight: 500;
 }
 
 .breadcrumb-item.active {
   max-width: min(320px, 28vw);
   color: var(--text);
+  font-weight: 600;
   cursor: default;
 }
 
 .breadcrumb-item-label {
   display: inline-block;
   min-width: 0;
+  padding: 4px 7px;
+  border-radius: 7px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+  transition: background-color 0.16s ease, color 0.16s ease;
 }
 
-.breadcrumb-item:hover:not(.active) {
+.breadcrumb-item:hover:not(.active) .breadcrumb-item-label {
   color: var(--brand);
+  background-color: var(--surface-sunken);
 }
 
 .breadcrumb-item:not(:last-child)::after {
   content: "";
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
+  opacity: 0.45;
   background-color: var(--text-muted);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cpath d='M766.976 586.24L335.317333 945.749333a61.013333 61.013333 0 0 1-65.365333 8.277334 62.250667 62.250667 0 0 1-35.285333-56.32V168.96c0-24.234667 13.866667-46.250667 35.626666-56.490667a61.013333 61.013333 0 0 1 65.621334 8.96l431.658666 369.536a62.464 62.464 0 0 1-0.597333 95.402667v-0.128z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cpath d='M766.976 586.24L335.317333 945.749333a61.013333 61.013333 0 0 1-65.365333 8.277334 62.250667 62.250667 0 0 1-35.285333-56.32V168.96c0-24.234667 13.866667-46.250667 35.626666-56.490667a61.013333 61.013333 0 0 1 65.621334 8.96l431.658666 369.536a62.464 62.464 0 0 1-0.597333 95.402667v-0.128z'/%3E%3C/svg%3E") center / contain no-repeat;
-  margin-left: 8px;
+  margin-left: 4px;
   vertical-align: middle;
   flex-shrink: 0;
 }

@@ -3,6 +3,8 @@ import AppModal from "@/components/base/AppModal.vue";
 import type { AnnouncementItem } from "@/api/announcement";
 import SvgIcon from "@/components/icons/SvgIcon.vue";
 
+import { FORK_NOTICE, UPSTREAM_URL } from "@/version";
+
 defineProps<{
   open: boolean;
   item: AnnouncementItem | null;
@@ -10,11 +12,6 @@ defineProps<{
 const emit = defineEmits<{
   close: [];
 }>();
-
-// 底部三个操作入口（固定链接，新窗口打开）。
-const GITHUB_URL = "https://github.com/Ponphil/LitePan";
-const SPONSOR_URL = "https://www.litepan.top/sponsor.html";
-const CHANGELOG_URL = "https://www.litepan.top/changelog.html";
 
 function closeAll() {
   emit("close");
@@ -55,42 +52,18 @@ function closeAll() {
         </section>
       </div>
 
-      <!-- 操作区：三个小卡片，新窗口打开 -->
+      <!-- 开源声明区 -->
       <div class="announcement-modal__links">
         <a
           class="announcement-modal__link"
-          :href="GITHUB_URL"
+          :href="UPSTREAM_URL"
           target="_blank"
           rel="noopener noreferrer"
         >
           <SvgIcon name="hand-github" size="1em" class="announcement-modal__link-icon" />
           <span class="announcement-modal__link-copy">
-            <strong>GitHub 仓库</strong>
-            <small>源码与问题反馈</small>
-          </span>
-        </a>
-        <a
-          class="announcement-modal__link"
-          :href="SPONSOR_URL"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <SvgIcon name="heart" size="1em" class="announcement-modal__link-icon announcement-modal__link-icon--sponsor" />
-          <span class="announcement-modal__link-copy">
-            <strong>打赏支持</strong>
-            <small>赞助 LitePan 开发</small>
-          </span>
-        </a>
-        <a
-          class="announcement-modal__link"
-          :href="CHANGELOG_URL"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <SvgIcon name="list-ul" size="1em" class="announcement-modal__link-icon announcement-modal__link-icon--log" />
-          <span class="announcement-modal__link-copy">
-            <strong>更新日志</strong>
-            <small>查看历史版本</small>
+            <strong>{{ FORK_NOTICE }}</strong>
+            <small>访问原项目 LitePan 仓库</small>
           </span>
         </a>
       </div>

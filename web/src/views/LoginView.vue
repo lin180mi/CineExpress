@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import AnimatedCharacters from "@/components/AnimatedCharacters.vue";
+
 import { fetchAuthStatus, login, resetPassword } from "@/api/auth";
 import { useAuthStore } from "@/stores/auth";
 import { confirm, showConfirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
+import BrandLogo from "@/components/base/BrandLogo.vue";
 
 const router = useRouter();
 const route = useRoute();
@@ -13,9 +14,6 @@ const auth = useAuthStore();
 
 const loading = ref(false);
 const showPassword = ref(false);
-const isTyping = ref(false);
-const passwordFocused = ref(false);
-const passwordValue = ref("");
 const twoFactorChallenge = ref("");
 const verificationCode = ref("");
 const errors = reactive({ username: "", password: "", code: "" });
@@ -26,15 +24,6 @@ const loginData = reactive({
   password: "",
   remember: false,
 });
-
-const isPasswordGuardMode = computed(() => passwordFocused.value);
-
-watch(
-  () => loginData.password,
-  (val) => {
-    passwordValue.value = val || "";
-  },
-);
 
 function validate(): boolean {
   if (needsTwoFactor.value) {
@@ -152,30 +141,20 @@ onMounted(async () => {
   <div class="login-container">
     <div class="left-panel">
       <div class="brand-row">
-        <img src="/static/img/logo.png" alt="LitePan" class="brand-logo" />
+        <BrandLogo size="lg" tone="light" subtitle="影视快递站" />
       </div>
-      <div class="characters-area">
-        <AnimatedCharacters
-          :is-typing="isTyping"
-          :show-password="showPassword"
-          :password-length="passwordValue.length"
-          :is-password-guard-mode="isPasswordGuardMode"
-        />
-      </div>
-      <div class="decor-blur1" />
-      <div class="decor-blur2" />
-      <div class="decor-grid" />
+      <div class="login-title"><h2>极速直达你的私人片库</h2></div>
     </div>
 
     <div class="right-panel">
       <div class="form-card">
         <p class="form-tag">管理员登录</p>
-        <div class="mobile-logo"><span>LitePan 控制台</span></div>
+        <div class="mobile-logo"><BrandLogo size="md" subtitle="影视快递站" /></div>
 
         <div class="form-header">
-          <h1 class="form-title">{{ needsTwoFactor ? "两步验证" : "欢迎回来" }}</h1>
+          <h1 class="form-title">{{ needsTwoFactor ? "两步验证" : "登录工作台" }}</h1>
           <p class="form-subtitle">
-            {{ needsTwoFactor ? "请输入验证器生成的 6 位动态码，或使用恢复码" : "轻量级多网盘聚合管理系统" }}
+            {{ needsTwoFactor ? "请输入验证器生成的 6 位动态码，或使用恢复码" : "使用管理员账号管理云盘和影视库" }}
           </p>
         </div>
 
@@ -188,8 +167,6 @@ onMounted(async () => {
               class="login-input"
               placeholder="请输入用户名"
               autocomplete="username"
-              @focus="isTyping = true"
-              @blur="isTyping = false"
               @keyup.enter="focusPassword"
             />
             <p v-if="errors.username" class="field-error">{{ errors.username }}</p>
@@ -205,10 +182,7 @@ onMounted(async () => {
                 class="login-input"
                 placeholder="请输入密码"
                 autocomplete="current-password"
-                @focus="passwordFocused = true"
-                @blur="passwordFocused = false"
                 @keyup.enter="handleLogin"
-                @click="passwordFocused = true"
               />
               <span class="eye-toggle" @click.stop="showPassword = !showPassword">
                 <svg
@@ -362,12 +336,7 @@ onMounted(async () => {
 }
 
 .decor-grid {
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 40px 40px;
-  z-index: 1;
+  display: none;
 }
 
 .right-panel {
@@ -594,5 +563,46 @@ onMounted(async () => {
   color: #64748b;
   margin: 20px 6px 0;
   line-height: 1.6;
+}
+
+.left-panel {
+  background: linear-gradient(145deg, #0f172a 0%, #1d4ed8 56%, #0284c7 100%);
+  color: #f8fbff;
+  isolation: isolate;
+}
+.left-panel::before {
+  content: "";
+  position: absolute;
+  inset: 18% -35% -36% 5%;
+  border: 1px solid rgba(186, 230, 253, 0.28);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 34px rgba(29, 78, 216, 0.24),
+    0 0 0 35px rgba(186, 230, 253, 0.2),
+    0 0 0 78px rgba(29, 78, 216, 0.16),
+    0 0 0 79px rgba(186, 230, 253, 0.16);
+  z-index: -1;
+}
+.login-title {
+  padding: 0 1vw 7vh;
+}
+.login-title span {
+  font-size: 18px;
+  letter-spacing: 0.03em;
+}
+.login-title h2 {
+  margin: 8px 0;
+  font-size: clamp(38px, 4.6vw, 68px);
+  line-height: 1.15;
+}
+.right-panel {
+  background: var(--bg-canvas, var(--bg));
+}
+.submit-btn {
+  background: var(--brand);
+  color: #ffffff;
+}
+.form-title {
+  color: var(--text);
 }
 </style>

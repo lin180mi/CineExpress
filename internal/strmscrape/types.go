@@ -73,18 +73,19 @@ type ItemListResult struct {
 }
 
 type Progress struct {
-	Running       bool   `json:"running"`
-	TaskID        int64  `json:"strm_task_id"`
-	Total         int    `json:"total"`
-	Done          int    `json:"done"`
-	Skipped       int    `json:"skipped"`
-	Failed        int    `json:"failed"`
-	Message       string `json:"message"`
-	Error         string `json:"error,omitempty"`
-	StartedAt     string `json:"started_at,omitempty"`
-	CurrentItemID string `json:"current_item_id"`
-	ItemRevision  int    `json:"item_revision"`
-	UpdatedItem   *Item  `json:"updated_item,omitempty"`
+	Failures      []ScrapeFailure `json:"failures,omitempty"`
+	Running       bool            `json:"running"`
+	TaskID        int64           `json:"strm_task_id"`
+	Total         int             `json:"total"`
+	Done          int             `json:"done"`
+	Skipped       int             `json:"skipped"`
+	Failed        int             `json:"failed"`
+	Message       string          `json:"message"`
+	Error         string          `json:"error,omitempty"`
+	StartedAt     string          `json:"started_at,omitempty"`
+	CurrentItemID string          `json:"current_item_id"`
+	ItemRevision  int             `json:"item_revision"`
+	UpdatedItem   *Item           `json:"updated_item,omitempty"`
 }
 
 type Settings struct {

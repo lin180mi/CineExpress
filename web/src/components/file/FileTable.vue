@@ -914,11 +914,15 @@ function handleHeaderMenuKeydown(event: KeyboardEvent) {
 
 .file-row {
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.14s ease;
 }
 
 .file-row:hover {
-  background: var(--surface-sunken);
+  background: var(--surface-muted);
+}
+
+.file-row:hover .file-label {
+  color: var(--brand);
 }
 
 .file-row.drag-target {
@@ -969,10 +973,11 @@ function handleHeaderMenuKeydown(event: KeyboardEvent) {
 .file-name {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   cursor: pointer;
   font-size: 14px;
-  color: var(--text-regular);
+  font-weight: 500;
+  color: var(--text);
   min-width: 0;
   position: relative;
 }
@@ -991,6 +996,7 @@ function handleHeaderMenuKeydown(event: KeyboardEvent) {
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1.4;
+  transition: color 0.14s ease;
 }
 
 .file-text {
@@ -1004,6 +1010,8 @@ function handleHeaderMenuKeydown(event: KeyboardEvent) {
   margin-top: 2px;
   color: var(--text-muted);
   font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
@@ -1056,23 +1064,25 @@ function handleHeaderMenuKeydown(event: KeyboardEvent) {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 18px 10px 14px;
-  border: none;
-  border-radius: var(--radius-card);
+  padding: 16px 10px 13px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
   background: transparent;
   cursor: pointer;
   text-align: center;
-  transition: background-color 0.18s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
   position: relative;
 }
 
-.file-card:hover .file-card-main,
-.file-card.selected .file-card-main {
-  background: var(--surface-sunken);
+.file-card:hover .file-card-main {
+  background: var(--surface-muted);
+  border-color: var(--border);
+  transform: translateY(-1px);
 }
 
 .file-card.selected .file-card-main {
-  background: var(--info-soft);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--brand) 36%, var(--border));
 }
 
 .file-card.drag-target .file-card-main {
@@ -1102,8 +1112,8 @@ function handleHeaderMenuKeydown(event: KeyboardEvent) {
 .file-card-name {
   width: 100%;
   color: var(--text);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 600;
   line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
@@ -1113,7 +1123,8 @@ function handleHeaderMenuKeydown(event: KeyboardEvent) {
 .file-card-time {
   width: 100%;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
@@ -1334,6 +1345,17 @@ function handleHeaderMenuKeydown(event: KeyboardEvent) {
 
   .drag-lock {
     gap: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file-row,
+  .file-label,
+  .file-card-main {
+    transition: none;
+  }
+  .file-card:hover .file-card-main {
+    transform: none;
   }
 }
 </style>

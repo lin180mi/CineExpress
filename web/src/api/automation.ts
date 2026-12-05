@@ -1,6 +1,6 @@
 import { http } from "./client";
 
-export type AutomationTriggerType = "daily" | "interval" | "advanced" | "webhook" | "offline_download";
+export type AutomationTriggerType = "daily" | "interval" | "advanced" | "webhook" | "offline_download" | "organize_completed";
 export type AutomationStatus = "running" | "paused";
 export type AutomationCondition = "always" | "prev_success" | "prev_failed";
 export type AutomationActionType = "cache_clear" | "organize" | "strm" | "strm_scrape" | "delay" | "emby_refresh" | "emby_complete_media_info" | "fnos_scan" | "fnos_refresh_metadata";
@@ -92,6 +92,7 @@ export interface AutomationTriggerConfig {
   account_name: string;
   parent_id: string;
   path: string;
+  organize_task_id: string;
 }
 
 export function normalizeAutomationTriggerConfig(
@@ -112,6 +113,7 @@ export function normalizeAutomationTriggerConfig(
     account_name: String(config.account_name ?? ""),
     parent_id: String(config.parent_id ?? ""),
     path: String(config.path ?? ""),
+    organize_task_id: String(config.organize_task_id ?? ""),
   };
 }
 
@@ -133,6 +135,7 @@ export function serializeAutomationTriggerConfig(
     account_name: String(config.account_name || "").trim(),
     parent_id: String(config.parent_id || "").trim(),
     path: String(config.path || "").trim(),
+    organize_task_id: config.organize_task_id.trim(),
   };
 }
 

@@ -792,7 +792,7 @@ defineExpose({
   <div class="scrape-panel">
     <div class="scrape-panel__head">
       <div class="scrape-panel__head-left">
-        <h2>海报墙</h2>
+        <h2>影视海报墙</h2>
         <div v-if="taskOptions.length" class="scrape-panel__task-select">
           <AppSelect
             :model-value="selectedTaskId != null ? String(selectedTaskId) : ''"
@@ -1266,6 +1266,7 @@ defineExpose({
   </div>
 </template>
 
+<style scoped src="./poster-wall.css"></style>
 <style scoped>
 .scrape-panel {
   background: var(--surface);
@@ -1698,42 +1699,6 @@ defineExpose({
   position: relative;
   width: 100%;
 }
-.scrape-wall {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 14px;
-  padding: 0 16px;
-  box-sizing: border-box;
-  will-change: transform;
-}
-.scrape-card {
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-.scrape-card__poster {
-  position: relative;
-  aspect-ratio: 2 / 3;
-  background: var(--surface-sunken);
-  overflow: hidden;
-}
-.scrape-card__poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.scrape-card__placeholder {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  font-size: 42px;
-  font-weight: 800;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--text) 88%, transparent), var(--text-muted));
-  color: var(--text-on-brand);
-}
 .scrape-card__mark {
   position: absolute;
   top: 8px;
@@ -2099,4 +2064,7 @@ defineExpose({
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
   cursor: default;
 }
+
+.scrape-panel__head{border-bottom:2px solid var(--text);background:var(--surface)}
+.scrape-panel__head h2{font-size:22px;letter-spacing:-.03em}.scrape-card{border-radius:7px}
 </style>

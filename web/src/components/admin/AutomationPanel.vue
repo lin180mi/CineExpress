@@ -4,13 +4,13 @@
       <section class="admin-panel-table-wrap automation-list-panel">
         <div class="panel-head">
           <div>
-            <div class="panel-title">自动联动</div>
-            <div class="panel-sub">示例：定时执行整理任务，质量达标后联动 STRM 和 Emby/JF 扫库。</div>
+            <h2 class="panel-title">入库与自动联动</h2>
+            <div class="panel-sub">{{ rules.filter(r=>r.is_running).length }} 条运行中 · {{ rules.filter(r=>r.last_run_status==='failed').length }} 条上次失败</div>
           </div>
           <div class="panel-head-actions">
             <AppButton type="button" size="sm" variant="secondary" @click="openRuns">
               <SvgIcon name="clock-rotate-left" size="1em" />
-              运行记录
+              查看运行记录
             </AppButton>
             <AppBadge tone="info">{{ rules.length }} 条规则</AppBadge>
           </div>
@@ -103,7 +103,7 @@
           <div class="runs-drawer">
             <div class="runs-drawer-head">
               <div>
-                <div class="runs-drawer-title">运行记录</div>
+                <div class="runs-drawer-title">任务执行记录</div>
                 <div class="runs-drawer-sub">全部联动最近 20 条执行记录</div>
               </div>
               <div class="runs-drawer-actions">
@@ -127,6 +127,10 @@
                     <SvgIcon name="chevron-down" size="1em" class="runs-expand-ico" :class="{ open: isRunExpanded(run.id) }" />
                     <span class="runs-item-meta-line">{{ runSourceLabel(run.trigger_source) }} · {{ formatDate(run.started_at) }}</span>
                   </button>
+                  <div v-if="isRunExpanded(run.id)">
+                  <details v-if="run.result?.files?.length"><summary>查看本批影视 · 整理 {{ run.result.works }} 部 / {{ run.result.episodes }} 集</summary>
+                  <div v-for="(file,i) in run.result.files" :key="i">{{ file }}</div></details>
+                  <button v-if="run.status!=='running' && run.result?.signature && rules.some(r=>r.id===run.rule_id && r.trigger_type==='organize_completed') && runStepItems(run).some(s=>['failed','partial'].includes(s.status))" @click="retryImport(run)">从失败步骤继续</button></div>
                   <ul v-if="isRunExpanded(run.id) && runStepItems(run).length" class="runs-steps">
                     <li v-for="step in runStepItems(run)" :key="step.index" class="runs-step" :class="step.status">
                       <span class="runs-step-dot" :class="step.status"></span>
@@ -135,7 +139,7 @@
                           <strong>{{ step.name || '未知动作' }}</strong>
                           <span>第 {{ Number(step.index || 0) + 1 }} 步</span>
                         </div>
-                        <div class="runs-step-msg">{{ step.message || stepStatusText(step.status) }}</div>
+                        <div class="runs-step-msg">{{ step.message || stepStatusText(step.status) }}</div><details v-if="step.data?.failures?.length"><summary>查看失败原因</summary><div v-for="failure in step.data.failures" :key="failure.path">{{ failure.name }} · {{ failure.reason }}</div></details>
                       </div>
                     </li>
                   </ul>
@@ -446,6 +450,13 @@
               <pre>{{ externalEventJsonExample }}</pre>
             </div>
           </template>
+          <template v-else-if="form.trigger_type === 'organize_completed'">
+            <div class="cfg-row">
+              <label>整理任务</label>
+              <AppSelect v-model="form.trigger_config.organize_task_id" :options="organizeTaskOptions" placeholder="请选择整理任务" />
+              <div class="field-tip">移动整理实际处理了文件且执行成功后触发。STRM 任务应递归扫描同一个整理目标目录。</div>
+            </div>
+          </template>
           <template v-else-if="form.trigger_type === 'offline_download'">
             <div class="cfg-row">
               <label>监控目录</label>
@@ -632,7 +643,7 @@ import TimeWheelPicker from '../base/TimeWheelPicker.vue'
 import { confirm } from '../../composables/useConfirm'
 import { findDustTarget, useDustRemoval } from '../../composables/useDustRemoval'
 import { toast } from '../../composables/useToast'
-import { getApiErrorMessage } from '../../api/client'
+import { http, getApiErrorMessage } from '../../api/client'
 import { accountsApi } from '../../api/accounts'
 import {
   clearAutomationRuns,
@@ -746,7 +757,8 @@ const triggerGroups = [
     name: '事件触发',
     items: [
       { value: 'external_event', label: '第三方通知', icon: 'plug', desc: '外部程序调用 Webhook 接口时触发' },
-      { value: 'offline_download', label: '离线下载完成', icon: 'cloud-arrow-down', desc: '指定目录或其子目录中的离线任务完成后触发' }
+      { value: 'offline_download', label: '离线下载完成', icon: 'cloud-arrow-down', desc: '指定目录或其子目录中的离线任务完成后触发' },
+      { value: 'organize_completed', label: '整理完成', icon: 'folder-tree', desc: '指定的移动整理执行成功后触发' }
     ]
   }
 ]
@@ -1005,6 +1017,9 @@ const triggerNodeTitle = computed(() => {
   if (form.trigger_type === 'offline_download') {
     return triggerReady.value ? `离线下载完成：${offlineDownloadDirectoryLabel.value}` : '离线下载完成'
   }
+  if (form.trigger_type === 'organize_completed') {
+    return triggerReady.value ? `整理完成：${findTaskLabel('organize', form.trigger_config.organize_task_id)}` : '整理完成'
+  }
   return form.trigger_config.time ? `每天 ${form.trigger_config.time}` : '每天定时'
 })
 
@@ -1019,6 +1034,8 @@ const triggerNodeSub = computed(() => (
     ? externalEventSubtitle.value
     : form.trigger_type === 'offline_download'
     ? '任务目标位于所选目录或其子目录时触发'
+    : form.trigger_type === 'organize_completed'
+    ? '指定的移动整理执行成功后触发'
     : '每天到点自动启动联动'
 ))
 
@@ -1063,6 +1080,7 @@ const triggerReady = computed(() => {
     return Boolean(form.trigger_config.time) && values.length > 0
   }
   if (form.trigger_type === 'external_event') return Boolean(String(form.trigger_config.event || '').trim())
+  if (form.trigger_type === 'organize_completed') return Boolean(form.trigger_config.organize_task_id)
   if (form.trigger_type === 'offline_download') {
     return Number(form.trigger_config.account_id || 0) > 0 && Boolean(String(form.trigger_config.path || '').trim())
   }
@@ -1075,10 +1093,7 @@ const configCanApply = computed(() => {
   if (configMode.value === 'trigger' && form.trigger_type === 'external_event') {
     return Boolean(String(form.trigger_config.event || '').trim())
   }
-  if (configMode.value === 'trigger' && form.trigger_type === 'offline_download') {
-    return triggerReady.value
-  }
-  if (configMode.value === 'trigger' && form.trigger_type === 'advanced') {
+  if (configMode.value === 'trigger' && ['offline_download', 'advanced', 'organize_completed'].includes(form.trigger_type)) {
     return triggerReady.value
   }
   if (configMode.value === 'action' && configAction.value) {
@@ -1092,6 +1107,7 @@ const configTitle = computed(() => {
     if (form.trigger_type === 'advanced') return '高级定时'
     if (form.trigger_type === 'external_event') return '第三方通知'
     if (form.trigger_type === 'offline_download') return '离线下载完成'
+    if (form.trigger_type === 'organize_completed') return '整理完成'
     return '本次触发时间 + 间隔'
   }
   return configAction.value ? actionLabel(configAction.value) : '配置动作'
@@ -1225,10 +1241,7 @@ const setTriggerType = (type) => {
     form.trigger_config.start_time = ''
   } else if (type === 'interval') {
     form.trigger_config.time = ''
-  } else if (type === 'external_event') {
-    form.trigger_config.time = ''
-    form.trigger_config.start_time = ''
-  } else if (type === 'offline_download') {
+  } else if (['external_event', 'offline_download', 'organize_completed'].includes(type)) {
     form.trigger_config.time = ''
     form.trigger_config.start_time = ''
   }
@@ -1490,6 +1503,8 @@ const applyConfig = () => {
       toast.warning('请输入通知名称')
     } else if (configMode.value === 'trigger' && form.trigger_type === 'offline_download') {
       toast.warning('请选择离线下载监控目录')
+    } else if (configMode.value === 'trigger' && form.trigger_type === 'organize_completed') {
+      toast.warning('请选择整理任务')
     } else if (configMode.value === 'trigger' && form.trigger_type === 'advanced') {
       toast.warning('请选择执行周期和触发时间')
     } else if (configMode.value === 'action') {
@@ -1873,6 +1888,7 @@ const triggerLabel = (rule) => {
     const accountName = String(config.account_name || '').trim() || '网盘'
     return `离线下载完成：${accountName} · ${config.path || '/'}`
   }
+  if (rule.trigger_type === 'organize_completed') return `整理完成：${findTaskLabel('organize', config.organize_task_id)}`
   return `每天 ${config.time || '00:00'}`
 }
 
@@ -2010,9 +2026,11 @@ const runStatusText = (status) => {
 }
 
 const runSourceLabel = (source) => {
+  if (source === 'retry') return '失败重试'
   if (source === 'manual') return '手动'
   if (source === 'external_event' || source === 'webhook') return '第三方'
   if (source === 'offline_download') return '离线下载'
+  if (source === 'organize_completed') return '整理完成'
   return '定时'
 }
 
@@ -2022,6 +2040,9 @@ const ruleNameById = (ruleId) => {
   return hit?.name || '已删除的联动'
 }
 
+const retryImport=async(run)=>{
+ try{await http.post('/admin/automation/rules/'+run.rule_id+'/retry',{RunID:run.id});toast.success('重试已提交');await openRuns()}catch(e){toast.error(getApiErrorMessage(e,'重试失败'))}
+}
 const openRuns = async () => {
   runs.value = []
   expandedRunIds.value = new Set()
@@ -2086,6 +2107,9 @@ const formatDate = (value) => {
 const startPageActivity = () => {
   if (rulesRefreshTimer) return
   rulesRefreshTimer = window.setInterval(() => {
+    if (runsDrawerVisible.value && !document.hidden) {
+      fetchAutomationRuns(undefined,20).then(next=>{if(runsDrawerVisible.value) runs.value=next}).catch(()=>{})
+    }
     if (viewMode.value === 'list') {
       refreshRulesOnly()
     }
@@ -3583,4 +3607,8 @@ defineExpose({
   }
 }
 
+
+.automation-list-panel .panel-head{border-bottom:2px solid var(--text);background:var(--surface);padding:18px}
+.panel-head h2.panel-title{margin:0;font-size:22px}.runs-card-head{border-left:3px solid var(--border)}
+.runs-item.failed .runs-card-head{border-left-color:var(--danger)}.runs-item.running .runs-card-head{border-left-color:var(--brand)}
 </style>

@@ -4,11 +4,9 @@ import SvgIcon from "@/components/icons/SvgIcon.vue";
 import { useHomeFooterStatus } from "@/composables/useHomeFooterStatus";
 import { usePerformancePanel } from "@/composables/usePerformancePanel";
 import {
-  APP_URL,
   APP_VERSION_BADGE,
-  COLLAB_BADGE_TEXT,
-  COLLAB_URL,
-  GITHUB_URL,
+  FORK_NOTICE,
+  UPSTREAM_URL,
 } from "@/version";
 
 // 简约首页：footer 只留版本号 + 性能 + 传输任务（状态由 FileBrowser 经 useHomeFooterStatus 推送）。
@@ -33,25 +31,18 @@ const { expanded: perfOpen, toggle: togglePerf } = usePerformancePanel();
 
 const badges = [
   {
-    key: "docs",
-    href: APP_URL,
+    key: "version",
+    href: "",
     icon: "hand-globe",
     label: "当前版本",
     value: APP_VERSION_BADGE,
   },
   {
-    key: "github",
-    href: GITHUB_URL,
+    key: "upstream",
+    href: UPSTREAM_URL,
     icon: "hand-github",
-    label: "项目地址",
-    value: "Github 仓库",
-  },
-  {
-    key: "collab",
-    href: COLLAB_URL,
-    icon: "hand-bilibili",
-    label: "联合测评",
-    value: COLLAB_BADGE_TEXT,
+    label: "项目声明",
+    value: FORK_NOTICE,
   },
 ] as const;
 </script>
@@ -63,6 +54,7 @@ const badges = [
         <template v-for="(item, index) in badges" :key="item.key">
           <span v-if="index > 0" class="footer__sep" aria-hidden="true">|</span>
           <a
+            v-if="item.href"
             class="footer-item"
             :href="item.href"
             target="_blank"
@@ -72,20 +64,20 @@ const badges = [
             <span class="footer-item__label">{{ item.label }}</span>
             <span class="footer-item__value">{{ item.value }}</span>
           </a>
+          <span v-else class="footer-item footer-item--static">
+            <SvgIcon :name="item.icon" :size="14" class-name="footer-item__icon" />
+            <span class="footer-item__label">{{ item.label }}</span>
+            <span class="footer-item__value">{{ item.value }}</span>
+          </span>
         </template>
       </template>
 
       <template v-else>
-        <a
-          class="footer-item"
-          :href="badges[0].href"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
+        <span class="footer-item footer-item--static">
           <SvgIcon :name="badges[0].icon" :size="14" class-name="footer-item__icon" />
           <span class="footer-item__label">{{ badges[0].label }}</span>
           <span class="footer-item__value">{{ badges[0].value }}</span>
-        </a>
+        </span>
         <span class="footer__sep" aria-hidden="true">|</span>
 
         <button
@@ -150,18 +142,20 @@ const badges = [
   left: 0;
   right: 0;
   z-index: 50;
-  background: var(--surface-sunken);
-  border-top: 1px solid var(--border);
+  background: var(--glass-surface-strong, rgba(255, 255, 255, 0.88));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--glass-border, var(--border));
   width: 100%;
 }
 .footer__inner {
-  min-height: 56px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 14px;
-  padding: 12px 0;
+  gap: 12px;
+  padding: 8px 0;
 }
 .footer__sep {
   color: var(--border);

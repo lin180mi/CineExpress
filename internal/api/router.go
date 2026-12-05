@@ -141,9 +141,10 @@ type Handler struct {
 	strmDir           string
 	onSettingsUpdated func(map[string]string)
 
-	devMu       sync.Mutex
-	devUnlocked bool
-	slowLogs    slowRequestLogs
+	subtitleJobs subtitleQueue
+	devMu        sync.Mutex
+	devUnlocked  bool
+	slowLogs     slowRequestLogs
 }
 
 // NewRouter 装配并返回 HTTP 路由（含内嵌管理页面）。
@@ -194,6 +195,7 @@ func NewRouter(d Deps) http.Handler {
 		onSettingsUpdated: d.OnSettingsUpdated,
 	}
 
+	h.restoreSubtitleQueue()
 	r := chi.NewRouter()
 	r.Use(trackResponseCommit)
 	r.Use(chimw.RequestID)
@@ -424,6 +426,15 @@ func NewRouter(d Deps) http.Handler {
 					r.Get("/search-tmdb", h.searchMediaOrganizeTMDB)
 					r.Post("/tasks/{id}/bindings", h.setMediaOrganizeBinding)
 				})
+				r.Get("/subtitles/queue", h.readSubtitleQueue)
+				r.Post("/subtitles/queue", h.changeSubtitleQueue)
+				r.Get("/subtitles", h.subtitleLibrary)
+				r.Get("/subtitles/poster", h.subtitlePoster)
+				r.Post("/subtitles/auto", h.autoSubtitle)
+				r.Post("/subtitles/search", h.searchSubtitles)
+				r.Post("/subtitles/save", h.saveSubtitle)
+				r.Post("/subtitles/import", h.importSubtitle)
+				r.Delete("/subtitles", h.deleteSubtitle)
 				r.Route("/strm-scrape", func(r chi.Router) {
 					r.Get("/settings", h.getStrmScrapeSettings)
 					r.Put("/settings", h.updateStrmScrapeSettings)
@@ -446,6 +457,7 @@ func NewRouter(d Deps) http.Handler {
 					r.Put("/rules/{id}", h.updateAutomationRule)
 					r.Delete("/rules/{id}", h.deleteAutomationRule)
 					r.Post("/rules/{id}/toggle", h.toggleAutomationRule)
+					r.Post("/rules/{id}/retry", h.retryAutomationImport)
 					r.Post("/rules/{id}/run", h.runAutomationRule)
 					r.Post("/validate", h.validateAutomationRule)
 					r.Get("/runs", h.listAutomationRuns)

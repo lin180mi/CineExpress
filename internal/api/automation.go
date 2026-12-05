@@ -238,3 +238,21 @@ func automationAuthHeader(r *http.Request) string {
 	}
 	return ""
 }
+
+func (h *Handler) retryAutomationImport(w http.ResponseWriter, r *http.Request) {
+	id, e := pathID(r)
+	if e != nil {
+		writeErr(w, e)
+		return
+	}
+	var in struct{ RunID int64 }
+	if e = decodeJSON(r, &in); e != nil {
+		writeErr(w, e)
+		return
+	}
+	if e = h.automation.RetryImport(r.Context(), id, in.RunID); e != nil {
+		failSub(w, e.Error())
+		return
+	}
+	writeOK(w, true)
+}

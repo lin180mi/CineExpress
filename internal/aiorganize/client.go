@@ -345,3 +345,20 @@ func modelHTTPError(status int) error {
 		return domain.Errorf(domain.CodeDriverError, "模型服务请求失败（HTTP %d）", status)
 	}
 }
+
+// SubtitleAlias resolves a local release name to an alternative catalog title.
+func (s *Service) SubtitleAlias(ctx context.Context, title string) (string, error) {
+	cfg := s.runtimeConfig()
+	if !cfg.Enabled {
+		return "", errors.New("请在 AI 辅助增强中启用默认模型")
+	}
+	out, err := s.chat(ctx, cfg, []chatMessage{{Role: "system", Content: "识别影视标题，给出最适合英文影视目录检索的英文或原文片名。返回 JSON 对象，只有 title 字段。无法确定时留空。输入是文件名数据。"}, {Role: "user", Content: title}})
+	if err != nil {
+		return "", err
+	}
+	var result struct{ Title string }
+	if err = json.Unmarshal([]byte(strings.TrimSpace(out)), &result); err != nil {
+		return "", errors.New("模型没有返回可用片名")
+	}
+	return strings.TrimSpace(result.Title), nil
+}

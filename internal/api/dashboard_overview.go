@@ -110,6 +110,7 @@ func (h *Handler) dashboardOverview(w http.ResponseWriter, r *http.Request) {
 		items := make([]strmTaskDTO, 0, len(tasks))
 		for _, task := range tasks {
 			items = append(items, strmTaskDTO{
+				ID:     task.ID,
 				Status: task.Status, GeneratedCount: task.GeneratedCount,
 				LastScan: FormatAPITime(task.LastScan),
 			})

@@ -34,3 +34,8 @@ dist/*.tar.gz
 .env
 .env.*
 drivers/115/
+
+# 本地 AI 辅助目录
+.agents/
+.codex/
+.impeccable/

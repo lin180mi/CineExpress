@@ -3,6 +3,7 @@ package executor
 import (
 	"context"
 	"fmt"
+	"path"
 	"strings"
 	"time"
 
@@ -708,7 +709,7 @@ func (e *Executor) applyMetadataFollowers() error {
 			}
 			episodeToken, _ := entry["episode_token"].(string)
 			newBase := fmt.Sprint(entry["new_base"])
-			matched := e.findMetaFiles(items, matchBases, metaExts, episodeToken, claimed)
+			matched := e.findMetaFiles(items, matchBases, metaExts, episodeToken, claimed, fmt.Sprint(entry["old_base"]))
 			for _, pair := range matched {
 				newName := computeMetaNewName(pair.item.Name, pair.prefix, newBase)
 				if targetParentID != "" && targetParentID != sourceDirID {
@@ -797,7 +798,7 @@ type metaMatch struct {
 	prefix string
 }
 
-func (e *Executor) findMetaFiles(items []domain.FileItem, matchBases []string, metaExts map[string]struct{}, episodeToken string, claimed map[string]struct{}) []metaMatch {
+func (e *Executor) findMetaFiles(items []domain.FileItem, matchBases []string, metaExts map[string]struct{}, episodeToken string, claimed map[string]struct{}, oldBase string) []metaMatch {
 	out := make([]metaMatch, 0)
 	for _, item := range items {
 		if item.IsDir {
@@ -806,7 +807,17 @@ func (e *Executor) findMetaFiles(items []domain.FileItem, matchBases []string, m
 		if _, ok := claimed[item.ID]; ok {
 			continue
 		}
-		if prefix := rules.MatchMetaFilePrefix(item.Name, matchBases, metaExts, episodeToken); prefix != "" {
+		prefix := rules.MatchMetaFilePrefix(item.Name, matchBases, metaExts, episodeToken)
+		// Subtitle language and version suffixes belong to the exact source video stem.
+		ext := strings.ToLower(strings.TrimPrefix(path.Ext(item.Name), "."))
+		switch ext {
+		case "srt", "ass", "ssa", "sub", "idx", "sup", "vtt":
+			prefix = ""
+			if _, enabled := metaExts[ext]; enabled && len(item.Name) > len(oldBase) && strings.EqualFold(item.Name[:len(oldBase)], oldBase) && item.Name[len(oldBase)] == '.' {
+				prefix = item.Name[:len(oldBase)]
+			}
+		}
+		if prefix != "" {
 			claimed[item.ID] = struct{}{}
 			out = append(out, metaMatch{item: item, prefix: prefix})
 		}

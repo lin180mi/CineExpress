@@ -17,7 +17,8 @@ body {
   font-size: var(--font-size);
   line-height: var(--line-height);
   color: var(--text);
-  background: var(--bg);
+  background: var(--bg-canvas, var(--bg));
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -100,7 +101,7 @@ textarea {
   overflow: hidden;
   color: #f4f8ff;
   background: #020711;
-  font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--font-sans);
 }
 
 .file-preview button {

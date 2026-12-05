@@ -121,6 +121,28 @@ func TestRootDirectoriesDisabled(t *testing.T) {
 	}
 }
 
+func TestUpdateIfCurrentRejectsOutdatedClassification(t *testing.T) {
+	svc := newService(t, false)
+	ctx := context.Background()
+	stale := svc.Config()
+	current := svc.Config()
+	current.Enabled = true
+	current.SelectedTemplate = TemplateCustom
+	current.Templates[3].Rules[0].Name = "自定义综艺"
+	updated, err := svc.UpdateIfCurrent(ctx, current, stale.Revision())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, revision := range []string{"", stale.Revision()} {
+		if _, err := svc.UpdateIfCurrent(ctx, stale, revision); !errors.Is(err, ErrConfigChanged) {
+			t.Fatalf("过期分类配置应被拒绝: %v", err)
+		}
+	}
+	if got := svc.Config().Revision(); got != updated.Revision() {
+		t.Fatal("当前分类配置被覆盖")
+	}
+}
+
 func TestCustomTemplateSupportsCompoundConditionsAndMixedDepth(t *testing.T) {
 	svc := newService(t, true)
 	cfg := svc.Config()
@@ -369,6 +391,52 @@ func TestClassifyLoadsAndCachesTMDBDetail(t *testing.T) {
 	}
 	if loader.calls != 1 {
 		t.Fatalf("detail 缓存未命中，请求次数=%d", loader.calls)
+	}
+}
+
+func TestCustomGenreIDsClassifySearchAndDetail(t *testing.T) {
+	svc := newService(t, true)
+	cfg := svc.Config()
+	cfg.SelectedTemplate = TemplateCustom
+	cfg.Templates[3].Rules = []Rule{{Name: "电视剧", Condition: "type=tv", Children: []Rule{
+		{Name: "儿童动画", Condition: "genre_ids=16，genres=儿童;Kids"},
+		{Name: "国漫", Condition: "genre_ids=16，origin_country=CN;TW;HK"},
+		{Name: "日番", Condition: "genre_ids=16，origin_country=JP"},
+		{Name: "国产剧", Condition: "origin_country=CN;TW;HK"},
+	}}}
+	if _, err := svc.Update(context.Background(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		id, name, country string
+		genreIDs          []int
+		genreNames        []string
+	}{
+		{"131937", "儿童动画", "CN", []int{16, 10762}, []string{"动画", "儿童"}},
+		{"15316", "儿童动画", "JP", []int{16, 10762}, []string{"Animation", "Kids"}},
+		{"106449", "国漫", "CN", []int{16}, []string{"动画"}},
+		{"114410", "日番", "JP", []int{16}, []string{"动画"}},
+		{"65865", "国产剧", "CN", []int{18}, []string{"剧情"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.id, func(t *testing.T) {
+			ids := make([]any, 0, len(tt.genreIDs))
+			genres := make([]any, 0, len(tt.genreIDs))
+			for i, id := range tt.genreIDs {
+				ids = append(ids, id)
+				genres = append(genres, map[string]any{"id": id, "name": tt.genreNames[i]})
+			}
+			detail := map[string]any{"id": tt.id, "origin_country": []string{tt.country}, "genres": genres}
+			search := map[string]any{"id": tt.id, "origin_country": []string{tt.country}, "genre_ids": ids}
+			for _, raw := range []map[string]any{search, detail} {
+				decision, err := svc.Classify(context.Background(), classification.Request{
+					MediaType: "tv", TMDBID: tt.id, Raw: raw, Loader: &detailLoader{raw: detail},
+				})
+				if err != nil || !decision.Matched || decision.Category != tt.name {
+					t.Fatalf("分类异常: decision=%+v err=%v", decision, err)
+				}
+			}
+		})
 	}
 }
 

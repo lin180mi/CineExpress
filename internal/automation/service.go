@@ -17,6 +17,7 @@ import (
 )
 
 type Service struct {
+	dataDir    string
 	rules      domain.AutomationRuleRepository
 	runs       domain.AutomationRunRepository
 	apiKeys    *apikey.Service
@@ -40,6 +41,7 @@ type Service struct {
 }
 
 type Options struct {
+	DataDir    string
 	Rules      domain.AutomationRuleRepository
 	Runs       domain.AutomationRunRepository
 	ApiKeys    *apikey.Service
@@ -116,8 +118,12 @@ type WebhookEvent struct {
 }
 
 type queuedRun struct {
-	ruleID        int64
-	triggerSource string
+	files           []string
+	works, episodes int
+	retryIndex      int
+	signature       string
+	ruleID          int64
+	triggerSource   string
 }
 
 func New(opts Options) *Service {
@@ -126,6 +132,7 @@ func New(opts Options) *Service {
 		log = slog.Default()
 	}
 	return &Service{
+		dataDir:      opts.DataDir,
 		rules:        opts.Rules,
 		runs:         opts.Runs,
 		apiKeys:      opts.ApiKeys,

@@ -2,6 +2,8 @@ package automation
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -29,7 +31,8 @@ func (s *Service) RunAsync(ctx context.Context, id int64, triggerSource string) 
 	}, nil
 }
 
-func (s *Service) runRule(id int64, triggerSource string) {
+func (s *Service) runRule(job queuedRun) {
+	id, triggerSource := job.ruleID, job.triggerSource
 	defer s.endRun(id)
 	parent := s.appCtx
 	if parent == nil {
@@ -62,7 +65,23 @@ func (s *Service) runRule(id int64, triggerSource string) {
 	previousSuccess := true
 	message := "执行完成"
 	status := domain.AutomationRunSuccess
+	if rule.TriggerType == domain.AutomationTriggerOrganizeDone {
+		if _, _, err := s.organizeDoneScope(ctx, decodeMap(rule.TriggerConfig), actions); err != nil {
+			status = domain.AutomationRunFailed
+			message = err.Error()
+			actions = nil
+		}
+	}
+	result := map[string]any{"steps": steps, "signature": fmt.Sprintf("%x", sha256.Sum256(rule.Actions)), "files": job.files, "works": job.works, "episodes": job.episodes}
+	if job.signature != "" && job.signature != fmt.Sprintf("%x", sha256.Sum256(rule.Actions)) {
+		actions = nil
+		status = domain.AutomationRunFailed
+		message = "规则已修改，请重新执行"
+	}
 	for i, action := range actions {
+		if i < job.retryIndex {
+			continue
+		}
 		step := map[string]any{
 			"index":     i,
 			"type":      action.Type,
@@ -73,6 +92,11 @@ func (s *Service) runRule(id int64, triggerSource string) {
 			"message":   "条件未满足，已跳过",
 		}
 		if shouldRunAction(action.Condition, previousSuccess, i) {
+			step["status"] = "running"
+			step["message"] = "执行中"
+			result["steps"] = append(steps, step)
+			run.Result = mustJSON(result)
+			_ = s.runs.Update(ctx, run)
 			s.setRunningStep(id, i, actionDisplayName(action), action.Type)
 			result := s.executeAction(ctx, action, actions[i+1:])
 			for k, v := range result {
@@ -92,7 +116,8 @@ func (s *Service) runRule(id int64, triggerSource string) {
 	finishedAt := time.Now()
 	run.Status = status
 	run.Message = message
-	run.Result = mustJSON(map[string]any{"steps": steps})
+	result["steps"] = steps
+	run.Result = mustJSON(result)
 	run.FinishedAt = finishedAt
 	_ = s.runs.Update(ctx, run)
 
@@ -345,8 +370,8 @@ func (s *Service) runStrm(ctx context.Context, params map[string]any) map[string
 	if err != nil {
 		return map[string]any{"status": "failed", "success": false, "message": err.Error()}
 	}
-	success := !updated.LastScan.IsZero() && !updated.LastScan.Before(startedAt.Add(-time.Second)) && updated.LastScanStatus != "failed"
-	message := "STRM 任务执行完成"
+	success := !updated.LastScan.IsZero() && !updated.LastScan.Before(startedAt.Add(-time.Second)) && updated.LastScanStatus == "ok"
+	message := fmt.Sprintf("STRM 扫描 %d 项，生成 %d 项，更新 %d 项", updated.ScannedCount, updated.GeneratedCount, updated.UpdatedCount)
 	if !success {
 		if msg := strings.TrimSpace(updated.ErrorMessage); msg != "" {
 			message = msg
@@ -415,6 +440,7 @@ func (s *Service) runStrmScrape(ctx context.Context, params map[string]any) map[
 					"skipped":        progress.Skipped,
 					"failed":         progress.Failed,
 					"failure_policy": policy,
+					"failures":       progress.Failures,
 				},
 			}
 		}
@@ -469,17 +495,35 @@ func (s *Service) runEmbyRefresh(ctx context.Context, params map[string]any) map
 	if result.Mode == "library" && result.LibraryName != "" {
 		message = "已通知 Emby/Jellyfin 扫描媒体库：" + result.LibraryName
 	}
+	catalogUpdated := 0
+	if taskID := int64(anyInt(params["catalog_strm_task_id"])); taskID > 0 {
+		libraryID := strings.TrimSpace(anyString(params["catalog_library_id"]))
+		libraryPath := strings.TrimSpace(anyString(params["catalog_library_path"]))
+		if s.strmScrape == nil || libraryID == "" || libraryPath == "" {
+			return map[string]any{"status": "failed", "success": false, "message": "已通知 Emby 扫库；编号片名同步配置不完整"}
+		}
+		titles, syncErr := s.strmScrape.CatalogTitles(ctx, taskID)
+		if syncErr == nil {
+			catalogUpdated, syncErr = s.emby.SyncCatalogTitles(ctx, result.ConfigID, libraryID, libraryPath, titles)
+		}
+		if syncErr != nil {
+			return map[string]any{"status": "failed", "success": false, "message": fmt.Sprintf("已通知 Emby 扫库，已更新 %d 个编号片名；%v", catalogUpdated, syncErr)}
+		}
+		message += fmt.Sprintf("，已核对 %d 个编号片名，更新 %d 个", len(titles), catalogUpdated)
+	}
+
 	return map[string]any{
 		"status":  "success",
 		"success": true,
 		"message": message,
 		"data": map[string]any{
-			"emby_id":      result.ConfigID,
-			"emby_name":    result.ConfigName,
-			"mode":         result.Mode,
-			"task_id":      result.TaskID,
-			"library_id":   result.LibraryID,
-			"library_name": result.LibraryName,
+			"emby_id":                result.ConfigID,
+			"emby_name":              result.ConfigName,
+			"mode":                   result.Mode,
+			"task_id":                result.TaskID,
+			"library_id":             result.LibraryID,
+			"library_name":           result.LibraryName,
+			"catalog_titles_updated": catalogUpdated,
 		},
 	}
 }
@@ -555,26 +599,30 @@ type submitRunResult struct {
 }
 
 func (s *Service) submitRun(ruleID int64, triggerSource string, dedupe bool) submitRunResult {
+	return s.submitJob(queuedRun{ruleID: ruleID, triggerSource: triggerSource}, dedupe)
+}
+func (s *Service) submitJob(job queuedRun, dedupe bool) submitRunResult {
+	ruleID := job.ruleID
 	s.mu.Lock()
 	if dedupe && s.pendingCount[ruleID] > 0 {
 		s.mu.Unlock()
 		return submitRunResult{queued: true}
 	}
 	if s.startupGate != nil && !s.startupReady {
-		s.pendingRuns = append(s.pendingRuns, queuedRun{ruleID: ruleID, triggerSource: triggerSource})
+		s.pendingRuns = append(s.pendingRuns, job)
 		s.pendingCount[ruleID]++
 		s.mu.Unlock()
 		return submitRunResult{queued: true}
 	}
 	if s.runningRuleID != 0 {
-		s.pendingRuns = append(s.pendingRuns, queuedRun{ruleID: ruleID, triggerSource: triggerSource})
+		s.pendingRuns = append(s.pendingRuns, job)
 		s.pendingCount[ruleID]++
 		s.mu.Unlock()
 		return submitRunResult{queued: true}
 	}
 	s.runningRuleID = ruleID
 	s.mu.Unlock()
-	go s.runRule(ruleID, triggerSource)
+	go s.runRule(job)
 	return submitRunResult{queued: false}
 }
 
@@ -590,7 +638,7 @@ func (s *Service) releaseStartupQueue() {
 	}
 	s.mu.Unlock()
 	if next != nil {
-		go s.runRule(next.ruleID, next.triggerSource)
+		go s.runRule(*next)
 	}
 }
 
@@ -622,7 +670,7 @@ func (s *Service) endRun(ruleID int64) {
 	delete(s.runningStep, ruleID)
 	s.mu.Unlock()
 	if next != nil {
-		go s.runRule(next.ruleID, next.triggerSource)
+		go s.runRule(*next)
 	}
 }
 
@@ -686,4 +734,55 @@ func actionDisplayName(action RuleAction) string {
 	default:
 		return action.Type
 	}
+}
+
+func (s *Service) RetryImport(ctx context.Context, ruleID, runID int64) error {
+	rule, e := s.rules.Get(ctx, ruleID)
+	if e != nil {
+		return e
+	}
+	if rule.TriggerType != domain.AutomationTriggerOrganizeDone {
+		return fmt.Errorf("仅支持整理入库联动")
+	}
+	runs, e := s.runs.List(ctx, ruleID, 100)
+	if e != nil {
+		return e
+	}
+	for _, run := range runs {
+		if run.ID != runID {
+			continue
+		}
+		var result struct {
+			Signature       string
+			Files           []string
+			Works, Episodes int
+			Steps           []struct {
+				Index        int
+				Type, Status string
+			}
+		}
+		if e := json.Unmarshal(run.Result, &result); e != nil {
+			return e
+		}
+		if result.Signature != fmt.Sprintf("%x", sha256.Sum256(rule.Actions)) {
+			return fmt.Errorf("规则已变化或记录缺少快照")
+		}
+		actions := decodeActions(rule.Actions)
+		for _, step := range result.Steps {
+			if step.Status != "failed" && step.Status != "partial" {
+				continue
+			}
+			if step.Index < 0 || step.Index >= len(actions) {
+				break
+			}
+			for _, a := range actions[step.Index:] {
+				if a.Type != domain.AutomationActionStrm && a.Type != domain.AutomationActionStrmScrape {
+					return fmt.Errorf("此联动包含其他动作，请手动处理")
+				}
+			}
+			s.submitJob(queuedRun{ruleID: ruleID, triggerSource: "retry", files: result.Files, works: result.Works, episodes: result.Episodes, retryIndex: step.Index, signature: result.Signature}, false)
+			return nil
+		}
+	}
+	return fmt.Errorf("没有可重试的失败步骤")
 }

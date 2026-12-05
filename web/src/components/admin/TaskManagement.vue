@@ -103,12 +103,14 @@ const STRM_TAB = "strm";
 const ORGANIZE_TAB = "organize";
 const AUTOMATION_TAB = "automation";
 const DEFAULT_STRM_SCAN_INTERVAL_MINUTES = 6 * 60;
-const tabs = [
-  { key: STRM_TAB, label: "STRM 任务" },
-  { key: CACHE_TAB, label: "缓存任务" },
-  { key: ORGANIZE_TAB, label: "目录整理" },
-  { key: AUTOMATION_TAB, label: "自动联动" },
+const mediaTabs = [
+  { key: ORGANIZE_TAB, label: "1. 目录整理" },
+  { key: AUTOMATION_TAB, label: "2. 自动联动" },
+  { key: STRM_TAB, label: "3. STRM 生成" },
 ];
+const visibleTabs = computed(() =>
+  activeTab.value === CACHE_TAB ? [{ key: CACHE_TAB, label: "缓存任务" }] : mediaTabs,
+);
 
 type DrawerKind = "strm" | "organize" | "cache";
 
@@ -1073,7 +1075,7 @@ watch(activeTab, (tab) => {
 
 <template>
   <div class="settings strm-page">
-    <SectionTabBar :model-value="activeTab" :tabs="tabs" @update:model-value="setActiveTab">
+    <SectionTabBar :model-value="activeTab" :tabs="visibleTabs" @update:model-value="setActiveTab">
       <template #actions>
         <BandMenuButton
           v-if="bandHidden"

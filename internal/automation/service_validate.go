@@ -177,7 +177,7 @@ func (s *Service) normalizeInput(ctx context.Context, in RuleInput) (RuleInput, 
 	}
 	in.TriggerType = strings.TrimSpace(in.TriggerType)
 	switch in.TriggerType {
-	case domain.AutomationTriggerDaily, domain.AutomationTriggerInterval, domain.AutomationTriggerAdvanced, domain.AutomationTriggerWebhook, domain.AutomationTriggerOfflineDownload:
+	case domain.AutomationTriggerDaily, domain.AutomationTriggerInterval, domain.AutomationTriggerAdvanced, domain.AutomationTriggerWebhook, domain.AutomationTriggerOfflineDownload, domain.AutomationTriggerOrganizeDone:
 	default:
 		return in, domain.Errorf(domain.CodeValidation, "触发条件不支持")
 	}
@@ -250,6 +250,11 @@ func (s *Service) normalizeInput(ctx context.Context, in RuleInput) (RuleInput, 
 			in.Actions[i].Params = map[string]any{}
 		}
 		in.Actions[i].Condition = normalizedCondition(in.Actions[i].Condition, i)
+	}
+	if in.TriggerType == domain.AutomationTriggerOrganizeDone {
+		if _, _, err := s.organizeDoneScope(ctx, in.TriggerConfig, in.Actions); err != nil {
+			return in, err
+		}
 	}
 	validation, err := s.ValidateRule(ctx, in.Actions)
 	if err != nil {

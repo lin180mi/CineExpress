@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue";
 import { useAuthStore } from "@/stores/auth";
-import { APP_NAME, APP_VERSION } from "@/version";
+import { APP_NAME, APP_VERSION, FORK_NOTICE } from "@/version";
 import { useDeveloperUnlock } from "@/composables/useDeveloperUnlock";
 import { useAnnouncement } from "@/composables/useAnnouncement";
 import { toast } from "@/composables/useToast";
@@ -186,8 +186,8 @@ onBeforeUnmount(() => {
             class="acct-menu__icon"
             role="button"
             tabindex="-1"
-            aria-label="关于 LitePan"
-            title="关于 LitePan"
+            aria-label="关于 CineExpress"
+            title="关于 CineExpress"
             @click.stop="handleAboutIconClick"
           >
             <svg viewBox="0 0 24 24">
@@ -198,7 +198,7 @@ onBeforeUnmount(() => {
           </span>
           <span class="acct-menu__content">
             <span class="acct-menu__label">关于 {{ APP_NAME }}</span>
-            <span class="acct-menu__meta">{{ APP_VERSION }}</span>
+            <span class="acct-menu__meta">{{ APP_VERSION }} · {{ FORK_NOTICE }}</span>
           </span>
         </div>
 
@@ -246,16 +246,20 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 8px 10px;
   border: none;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--admin-sidebar-chip-bg, rgba(24, 24, 27, 0.05));
   border-radius: var(--radius-md);
-  color: #fff;
+  color: var(--admin-sidebar-text, var(--text));
   cursor: pointer;
   text-align: left;
-  transition: background 0.15s;
+  transition: background 0.16s ease, transform 0.12s ease;
 }
 
 .acct-chip:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: var(--admin-sidebar-chip-hover, rgba(24, 24, 27, 0.09));
+}
+
+.acct-chip:active {
+  transform: scale(0.985);
 }
 
 .acct-chip__avatar {
@@ -263,11 +267,12 @@ onBeforeUnmount(() => {
   height: 30px;
   flex: none;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--brand);
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 

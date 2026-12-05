@@ -40,6 +40,16 @@ type OfflineDownloadCompleted struct {
 	FileName          string
 }
 
+// MediaOrganizeCompleted is emitted after a move plan succeeds and releases its account.
+type MediaOrganizeCompleted struct {
+	Files        []string
+	Works        int
+	Episodes     int
+	TaskID       string
+	AccountID    int64
+	TargetRootID string
+}
+
 // NotificationCreated 新通知产生。
 type NotificationCreated struct {
 	Level     string

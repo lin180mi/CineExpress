@@ -99,6 +99,7 @@ export interface ClassificationTemplate {
 
 export interface ClassificationConfig {
   version: number;
+  revision: string;
   enabled: boolean;
   selected_template: ClassificationTemplateKind;
   templates: ClassificationTemplate[];

@@ -29,6 +29,12 @@ const options = computed(() => props.accounts.map((a) => ({ value: a.id, label: 
   gap: 10px;
 }
 .account-selector__control {
-  min-width: 200px;
+  min-width: 156px;
+}
+.account-selector__control :deep(.select__trigger) {
+  height: 34px;
+  min-height: 34px;
+  font-size: 13.5px;
+  font-weight: 600;
 }
 </style>

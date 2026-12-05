@@ -7,6 +7,7 @@ import (
 	"litepan/internal/aiorganize"
 	"litepan/internal/classifyorganize"
 	"litepan/internal/domain"
+	"litepan/internal/eventbus"
 	"litepan/internal/file"
 	"litepan/internal/logx"
 	"litepan/internal/mediaorganize"
@@ -19,6 +20,7 @@ import (
 func wireMediaOrganize(
 	st *storeBundle,
 	files *file.Service,
+	bus *eventbus.Bus,
 	logs *logx.Manager,
 	dataDir string,
 	ai *aiorganize.Service,
@@ -27,6 +29,7 @@ func wireMediaOrganize(
 	return mediaorganize.NewService(mediaorganize.ServiceOptions{
 		Repo:           st.store.MediaOrganizeTasks,
 		Files:          files,
+		Bus:            bus,
 		Settings:       st.settings,
 		DataDir:        dataDir,
 		Log:            logs.For(logx.ModuleFileOp),
