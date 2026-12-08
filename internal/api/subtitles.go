@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -259,6 +260,10 @@ func subtitleContentValid(ext string, data []byte) bool {
 }
 
 func writeSubtitleUnique(root *os.Root, file, lang, ext string, data []byte) (string, error) {
+	return writeSubtitle(root, file, lang, ext, data, 99)
+}
+
+func writeSubtitle(root *os.Root, file, lang, ext string, data []byte, maxCopies int) (string, error) {
 	tmpPath := path.Join(path.Dir(file), ".subtitle-"+uuid.NewString())
 	tmp, err := root.OpenFile(tmpPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 	if err != nil {
@@ -271,7 +276,7 @@ func writeSubtitleUnique(root *os.Root, file, lang, ext string, data []byte) (st
 		return "", errors.New("字幕写入失败")
 	}
 	baseStem := stem(file)
-	for i := 1; i <= 99; i++ {
+	for i := 1; i <= maxCopies; i++ {
 		target := baseStem + "." + lang + ext
 		if i > 1 {
 			target = baseStem + "." + strconv.Itoa(i) + "." + lang + ext
@@ -280,7 +285,7 @@ func writeSubtitleUnique(root *os.Root, file, lang, ext string, data []byte) (st
 		if err == nil {
 			return path.Base(target), nil
 		}
-		if !errors.Is(err, fs.ErrExist) {
+		if maxCopies == 1 || !errors.Is(err, fs.ErrExist) {
 			return "", err
 		}
 	}
@@ -367,13 +372,33 @@ func subJSON(r *http.Request, u string, out any) error {
 	return json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(out)
 }
 
-type subResult struct{ Title, Name, URL string }
+type subResult struct {
+	Title, Name, URL, Source, Language string
+	PageOnly                           bool
+}
 
 type subtitleCatalog struct {
 	Metas []struct{ ID, Name, ReleaseInfo string }
 }
 
+func loadSubtitleCatalog(r *http.Request, typ, title string, cache map[string]subtitleCatalog) (subtitleCatalog, error) {
+	key := typ + "/" + title
+	if catalog, ok := cache[key]; ok {
+		return catalog, nil
+	}
+	var catalog subtitleCatalog
+	err := subJSON(r, "https://v3-cinemeta.strem.io/catalog/"+typ+"/top/search="+url.PathEscape(title)+".json", &catalog)
+	if err == nil && cache != nil {
+		cache[key] = catalog
+	}
+	return catalog, err
+}
+
 func lookupSubs(r *http.Request, title, file string, exactYear string, cache map[string]subtitleCatalog) ([]subResult, error) {
+	return lookupOpenSubtitles(r, title, file, exactYear, true, cache)
+}
+
+func lookupOpenSubtitles(r *http.Request, title, file, exactYear string, strictTitle bool, cache map[string]subtitleCatalog) ([]subResult, error) {
 	typ := "movie"
 	suffix := ""
 	if m := episodeTag.FindStringSubmatch(file); m != nil {
@@ -382,22 +407,16 @@ func lookupSubs(r *http.Request, title, file string, exactYear string, cache map
 		episode, _ := strconv.Atoi(m[2])
 		suffix = fmt.Sprintf(":%d:%d", season, episode)
 	}
-	key := typ + "/" + title
-	catalog, ok := cache[key]
-	if !ok {
-		if err := subJSON(r, "https://v3-cinemeta.strem.io/catalog/"+typ+"/top/search="+url.PathEscape(title)+".json", &catalog); err != nil {
-			return nil, err
-		}
-		if cache != nil {
-			cache[key] = catalog
-		}
+	catalog, err := loadSubtitleCatalog(r, typ, title, cache)
+	if err != nil {
+		return nil, err
 	}
 	results := []subResult{}
 	for i, m := range catalog.Metas {
 		if i >= 3 {
 			break
 		}
-		if exactYear != "" && (!strings.EqualFold(strings.TrimSpace(m.Name), strings.TrimSpace(title)) || !strings.HasPrefix(m.ReleaseInfo, exactYear)) {
+		if exactYear != "" && (!strings.HasPrefix(m.ReleaseInfo, exactYear) || (strictTitle && !strings.EqualFold(strings.TrimSpace(m.Name), strings.TrimSpace(title)))) {
 			continue
 		}
 		if !imdbID.MatchString(m.ID) {
@@ -410,13 +429,15 @@ func lookupSubs(r *http.Request, title, file string, exactYear string, cache map
 			return nil, e
 		}
 		for _, s := range resp.Subtitles {
-			switch strings.ToLower(s.Lang) {
-			case "chi", "zho", "zh", "zht", "zhs", "zhe", "zhtw", "zhcn", "zh-tw", "zh-cn":
-			default:
+			language := openSubtitleLanguage(s.Lang)
+			if language == "" {
 				continue
 			}
 			if isAllowedSubtitleURL(s.URL) {
-				results = append(results, subResult{m.Name + " " + m.ReleaseInfo, s.SubtitleFileName, s.URL})
+				results = append(results, subResult{
+					Title: m.Name + " " + m.ReleaseInfo, Name: s.SubtitleFileName, URL: s.URL,
+					Source: "OpenSubtitles", Language: language,
+				})
 			}
 		}
 	}
@@ -436,26 +457,24 @@ func (h *Handler) searchSubtitles(w http.ResponseWriter, r *http.Request) {
 		}
 		title = path.Base(dir)
 	}
-	rows, e := lookupSubs(r, title, file, "", nil)
+	media := subtitleSourceMedia(root, file, title)
+	rows, notes := lookupSubtitleSources(r, media, file)
 	ai := false
-	note := ""
-	if e == nil && len(rows) == 0 {
+	if len(rows) == 0 && h.aiOrganize != nil {
 		ai = true
 		alias, err := h.aiOrganize.SubtitleAlias(r.Context(), title)
 		if err != nil {
-			note = "AI 兜底未完成：" + err.Error()
+			notes = append(notes, "AI 片名重查未完成")
 		} else if alias != "" && !strings.EqualFold(alias, title) {
-			rows, e = lookupSubs(r, alias, file, "", nil)
+			media.Title = alias
+			media.English = ""
+			rows, notes = lookupSubtitleSources(r, media, file)
 			title = alias
 		} else {
-			note = "AI 未找到其他片名"
+			notes = append(notes, "AI 未找到其他片名")
 		}
 	}
-	if e != nil {
-		failSub(w, "字幕源查询失败："+e.Error())
-		return
-	}
-	writeOK(w, map[string]any{"items": rows, "ai": ai, "title": title, "note": note})
+	writeOK(w, map[string]any{"items": rows, "ai": ai, "title": title, "note": strings.Join(notes, "；")})
 }
 
 func (h *Handler) autoSubtitle(w http.ResponseWriter, r *http.Request) {
@@ -481,8 +500,9 @@ func (h *Handler) resolveSubtitle(r *http.Request, root *os.Root, file string, a
 		nfo = path.Join(dir, "tvshow.nfo")
 	}
 	var meta struct {
-		Title string `xml:"title"`
-		Year  string `xml:"year"`
+		Title    string `xml:"title"`
+		Original string `xml:"originaltitle"`
+		Year     string `xml:"year"`
 	}
 	f, err := root.Open(nfo)
 	if err == nil {
@@ -492,83 +512,106 @@ func (h *Handler) resolveSubtitle(r *http.Request, root *os.Root, file string, a
 	if err != nil || len(meta.Year) != 4 || meta.Title == "" {
 		return "", errors.New("缺少可核对的片名或年份，请手动查找")
 	}
-	names := []string{meta.Title}
 	release := titleSuffix.ReplaceAllString(stem(path.Base(file)), "")
-	if _, english, ok := strings.Cut(release, " - "); ok && strings.TrimSpace(english) != "" {
-		names = append(names, strings.TrimSpace(english))
+	_, english, _ := strings.Cut(release, " - ")
+	english = strings.TrimSpace(english)
+	if english == "" {
+		english = strings.TrimSpace(meta.Original)
 	}
-	var hits []subResult
 	seen := map[string]bool{}
-	usedAI := false
-	for i := 0; i <= len(names); i++ {
-		if i == len(names) {
-			if usedAI {
-				break
-			}
-			usedAI = true
-			key := meta.Title + " (" + meta.Year + ")"
-			alias, known := aliases[key]
-			var e error
-			if !known {
-				alias, e = h.aiOrganize.SubtitleAlias(r.Context(), key)
-				if e == nil {
-					aliases[key] = alias
-				}
-			}
-			if e != nil {
-				return "", errors.New("AI 片名检索失败：" + e.Error())
-			}
-			if alias == "" || seen[strings.ToLower(alias)] {
-				break
-			}
-			names = append(names, alias)
+	var sourceErr error
+	findOpenSubtitles := func(name string) (downloadedSubtitle, error) {
+		if name == "" || seen[strings.ToLower(name)] {
+			return downloadedSubtitle{}, nil
 		}
-		name := names[i]
 		seen[strings.ToLower(name)] = true
-		hits, err = lookupSubs(r, name, file, meta.Year, catalog)
+		return downloadOpenSubtitle(r, name, file, meta.Year, catalog)
+	}
+	for _, name := range []string{meta.Title, english} {
+		sub, err := findOpenSubtitles(name)
 		if err != nil {
-			return "", errors.New("字幕源请求失败：" + err.Error())
+			sourceErr = err
 		}
-		if len(hits) > 0 || i >= 2 {
-			break
+		if sub.data != nil {
+			return saveAutomaticSubtitle(root, file, sub, "OpenSubtitles")
 		}
 	}
+
+	query := subtitleSourceMedia(root, file, meta.Title)
+	if query.English == "" {
+		query.English = english
+	}
+	fallbackContext, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	sub, assrtErr := findAssrtSubtitle(r.WithContext(fallbackContext), query, file)
+	cancel()
+	if sub.data != nil {
+		return saveAutomaticSubtitle(root, file, sub, "射手网（伪）")
+	}
+
+	if h.aiOrganize != nil && r.Context().Err() == nil {
+		key := meta.Title + " (" + meta.Year + ")"
+		alias, known := aliases[key]
+		if !known {
+			alias, err = h.aiOrganize.SubtitleAlias(r.Context(), key)
+			if err == nil && aliases != nil {
+				aliases[key] = alias
+			}
+		}
+		if err == nil {
+			sub, err = findOpenSubtitles(alias)
+			if err != nil {
+				sourceErr = err
+			}
+			if sub.data != nil {
+				return saveAutomaticSubtitle(root, file, sub, "OpenSubtitles")
+			}
+		}
+	}
+	if err := r.Context().Err(); err != nil {
+		return "", err
+	}
+	if sourceErr != nil || assrtErr != nil {
+		return "", errors.New("未能获取匹配中文字幕，部分字幕源请求失败")
+	}
+	return "未找到可自动保存的匹配中文字幕", nil
+}
+
+func downloadOpenSubtitle(r *http.Request, title, file, year string, catalog map[string]subtitleCatalog) (downloadedSubtitle, error) {
+	hits, err := lookupSubs(r, title, file, year, catalog)
+	if err != nil {
+		return downloadedSubtitle{}, err
+	}
+	var downloadErr error
 	for _, hit := range hits {
 		if !strings.EqualFold(path.Ext(hit.Name), ".srt") {
 			continue
 		}
-		req, e := http.NewRequestWithContext(r.Context(), "GET", hit.URL, nil)
-		if e != nil {
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, hit.URL, nil)
+		if err != nil {
 			continue
 		}
-		res, e := subtitleHTTP.Do(req)
-		if e != nil {
-			return "", errors.New("字幕下载失败")
-		}
-		data, e := io.ReadAll(io.LimitReader(res.Body, subtitleLimit+1))
-		res.Body.Close()
-		if res.StatusCode != 200 || e != nil || len(data) > subtitleLimit || !bytes.Contains(data, []byte("-->")) || bytes.Contains(data, []byte{0}) {
+		resp, err := subtitleHTTP.Do(req)
+		if err != nil {
+			downloadErr = err
 			continue
 		}
-		tmpPath := path.Join(path.Dir(file), ".subtitle-"+uuid.NewString())
-		tmp, e := root.OpenFile(tmpPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
-		if e != nil {
-			return "", e
+		data, err := io.ReadAll(io.LimitReader(resp.Body, subtitleLimit+1))
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusOK && err == nil && subtitleContentValid(".srt", data) {
+			return downloadedSubtitle{ext: ".srt", data: data}, nil
 		}
-		defer root.Remove(tmpPath)
-		_, e = tmp.Write(data)
-		closeErr := tmp.Close()
-		if e != nil || closeErr != nil {
-			return "", errors.New("字幕写入失败")
-		}
-		e = root.Link(tmpPath, stem(file)+".zh.srt")
-		if errors.Is(e, fs.ErrExist) {
-			return "已有中文字幕", nil
-		}
-		if e != nil {
-			return "", e
-		}
-		return "已保存中文字幕", nil
+		downloadErr = errors.New("OpenSubtitles 字幕下载失败")
 	}
-	return "未找到可自动保存的匹配中文字幕", nil
+	return downloadedSubtitle{}, downloadErr
+}
+
+func saveAutomaticSubtitle(root *os.Root, file string, sub downloadedSubtitle, source string) (string, error) {
+	_, err := writeSubtitle(root, file, "zh", sub.ext, sub.data, 1)
+	if errors.Is(err, fs.ErrExist) {
+		return "已有中文字幕", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "已保存中文字幕（" + source + "）", nil
 }

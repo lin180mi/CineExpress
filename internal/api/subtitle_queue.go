@@ -78,7 +78,7 @@ func (h *Handler) readSubtitleQueue(w http.ResponseWriter, r *http.Request) {
 	q := &h.subtitleJobs
 	q.Lock()
 	defer q.Unlock()
-	writeOK(w, map[string]any{"Job": q.Job, "Embedded": q.Embedded})
+	writeOK(w, map[string]any{"Job": q.Job, "Embedded": q.Embedded, "Alignment": h.subtitleAlignment.snapshot()})
 }
 func (h *Handler) changeSubtitleQueue(w http.ResponseWriter, r *http.Request) {
 	var in queueCommand

@@ -5,7 +5,15 @@ import SvgIcon from "@/components/icons/SvgIcon.vue";
 import { http } from "@/api/client";
 
 type Media = { File: string; Group: string; Season: string; Poster: string; Subtitles: string[] };
-type Search = { items: { Title: string; Name: string; URL: string }[]; title: string; ai: boolean; note: string };
+type SubtitleCandidate = {
+  Title: string;
+  Name: string;
+  URL: string;
+  Source: string;
+  Language: string;
+  PageOnly: boolean;
+};
+type Search = { items: SubtitleCandidate[]; title: string; ai: boolean; note: string };
 type Job = {
   Files: string[] | null;
   Group: string;
@@ -13,6 +21,14 @@ type Job = {
   Current: string;
   Results: Record<string, string> | null;
   Failed: Record<string, boolean> | null;
+};
+type Alignment = {
+  file: string;
+  name: string;
+  status: "running" | "done" | "failed";
+  output?: string;
+  offset_ms?: number;
+  error?: string;
 };
 
 const route = useRoute();
@@ -37,6 +53,7 @@ const pageSize = 30;
 const failedImages = ref(new Set<string>());
 const seasonTab = ref("");
 const job = ref<Job>();
+const alignment = ref<Alignment | null>(null);
 const embedded = ref<Record<string, boolean>>({});
 const focusFile = ref<HTMLElement>();
 
@@ -246,11 +263,15 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let mounted = true;
 
 async function refreshJob() {
-  const state = await http.get<{ Job: Job; Embedded: Record<string, boolean> }>(endpoint + "/queue");
+  const state = await http.get<{ Job: Job; Embedded: Record<string, boolean>; Alignment: Alignment | null }>(
+    endpoint + "/queue",
+  );
   const finished = batch.value && !["running", "stopping"].includes(state.Job.Status);
+  const alignmentFinished = alignment.value?.status === "running" && state.Alignment?.status === "done";
   job.value = state.Job;
   embedded.value = state.Embedded;
-  if (finished) await load();
+  alignment.value = state.Alignment;
+  if (finished || alignmentFinished) await load();
 }
 
 async function poll() {
@@ -259,7 +280,7 @@ async function poll() {
   } catch (e) {
     message.value = e instanceof Error ? e.message : "队列读取失败";
   }
-  if (mounted) timer = setTimeout(poll, batch.value ? 1800 : 6500);
+  if (mounted) timer = setTimeout(poll, batch.value || alignment.value?.status === "running" ? 1800 : 6500);
 }
 
 onBeforeUnmount(() => {
@@ -298,7 +319,7 @@ function search() {
   });
 }
 
-function importResult(item: { Title: string; Name: string; URL: string }) {
+function importResult(item: SubtitleCandidate) {
   return run(async () => {
     importingUrl.value = item.URL;
     try {
@@ -336,6 +357,22 @@ function remove(name: string) {
     await http.del(endpoint, undefined, { file: file.value, name });
     await load();
   });
+}
+
+function alignSubtitle(name: string) {
+  const target = file.value;
+  return run(async () => {
+    alignment.value = await http.post<Alignment>(endpoint + "/align?file=" + encodeURIComponent(target), { name });
+  });
+}
+
+function alignmentMessage(task: Alignment) {
+  if (task.status === "running") return "AI 正在分析对白，请稍候。";
+  if (task.status === "failed") return task.error || "字幕调轴失败。";
+  if (!task.output) return "字幕与对白已基本对齐。";
+  const offset = (task.offset_ms ?? 0) / 1000;
+  const direction = offset < 0 ? "提前" : "延后";
+  return `已${direction} ${Math.abs(offset).toFixed(2)} 秒，另存为 ${task.output}`;
 }
 
 onMounted(() => {
@@ -604,10 +641,25 @@ onMounted(() => {
                 <div v-if="current.Subtitles.length" class="sub-list">
                   <div v-for="name in current.Subtitles" :key="name" class="sub-item">
                     <span class="sub-item__name" :title="name">{{ name }}</span>
+                    <button
+                      v-if="!/^(?:\d+\.)?ai-sync(?:\.|$)/i.test(name.slice(base(file).length + 1))"
+                      type="button"
+                      class="btn btn--secondary btn--sm"
+                      :disabled="busy || alignment?.status === 'running'"
+                      @click="alignSubtitle(name)"
+                    >
+                      AI 调轴
+                    </button>
                     <button type="button" class="sub-item__del" @click="remove(name)">删除</button>
                   </div>
                 </div>
                 <p v-else class="inspector__empty">当前没有本地外挂字幕。</p>
+                <p v-if="alignment?.file === current.File" class="inspector__empty" role="status">
+                  {{ alignmentMessage(alignment) }}
+                </p>
+                <p v-else-if="alignment?.status === 'running'" class="inspector__empty" role="status">
+                  正在为 {{ title(alignment.file) }} 调轴。
+                </p>
               </div>
 
               <div class="inspector__section">
@@ -633,12 +685,22 @@ onMounted(() => {
               <div v-if="result" class="inspector__section search-results">
                 <p class="search-results__summary">
                   {{ result.ai ? "已启用 AI 别名重查 · " : "" }}找到 {{ result.items.length }} 条候选
-                  <template v-if="result.items.length">，点击直接保存到影视目录</template>
+                  <template v-if="result.items.some((item) => item.PageOnly)">
+                    · 来源页下载后可用上方「上传文件」导入
+                  </template>
                   <template v-if="result.note">（{{ result.note }}）</template>
                 </p>
                 <div v-if="result.items.length" class="result-list">
                   <div v-for="item in result.items" :key="item.URL" class="result-item" :class="{ 'is-saved': Boolean(importedUrls[item.URL]) }">
+                    <a v-if="item.PageOnly" class="result-item__save result-item__source" :href="item.URL" target="_blank" rel="noreferrer">
+                      <span class="result-item__meta">
+                        <strong>{{ item.Name || item.Title }}</strong>
+                        <small>{{ item.Source }} · {{ item.Language }}</small>
+                      </span>
+                      <span class="result-item__action">打开来源</span>
+                    </a>
                     <button
+                      v-else
                       type="button"
                       class="result-item__save"
                       :disabled="busy"
@@ -646,7 +708,7 @@ onMounted(() => {
                     >
                       <span class="result-item__meta">
                         <strong>{{ item.Title }}</strong>
-                        <small>{{ item.Name || "在线中文字幕" }}</small>
+                        <small>{{ item.Source }} · {{ item.Language }}<template v-if="item.Name"> · {{ item.Name }}</template></small>
                       </span>
                       <span class="result-item__action" :class="{ 'is-saved': Boolean(importedUrls[item.URL]) }">
                         <SvgIcon :name="importedUrls[item.URL] ? 'check' : 'folder'" :size="12" />
@@ -662,6 +724,7 @@ onMounted(() => {
                       </span>
                     </button>
                     <a
+                      v-if="!item.PageOnly"
                       class="result-item__dl"
                       :href="item.URL"
                       target="_blank"
@@ -1392,6 +1455,10 @@ onMounted(() => {
 .result-item__save:disabled {
   cursor: wait;
   opacity: 0.72;
+}
+
+.result-item__source {
+  text-decoration: none;
 }
 
 .result-item__meta {

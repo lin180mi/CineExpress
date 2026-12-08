@@ -141,10 +141,11 @@ type Handler struct {
 	strmDir           string
 	onSettingsUpdated func(map[string]string)
 
-	subtitleJobs subtitleQueue
-	devMu        sync.Mutex
-	devUnlocked  bool
-	slowLogs     slowRequestLogs
+	subtitleJobs      subtitleQueue
+	subtitleAlignment subtitleAlignment
+	devMu             sync.Mutex
+	devUnlocked       bool
+	slowLogs          slowRequestLogs
 }
 
 // NewRouter 装配并返回 HTTP 路由（含内嵌管理页面）。
@@ -433,6 +434,7 @@ func NewRouter(d Deps) http.Handler {
 				r.Post("/subtitles/auto", h.autoSubtitle)
 				r.Post("/subtitles/search", h.searchSubtitles)
 				r.Post("/subtitles/save", h.saveSubtitle)
+				r.Post("/subtitles/align", h.startSubtitleAlignment)
 				r.Post("/subtitles/import", h.importSubtitle)
 				r.Delete("/subtitles", h.deleteSubtitle)
 				r.Route("/strm-scrape", func(r chi.Router) {
